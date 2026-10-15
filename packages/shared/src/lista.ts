@@ -91,6 +91,23 @@ export function agregarItems(lista: Lista, nuevos: Iterable<ItemLista>): ItemLis
   return fusionarItems([...lista, ...nuevos]);
 }
 
+/** Posición de un ítem dentro de la lista (-1 si no está). */
+export function indiceDeItem(lista: Lista, clave: string): number {
+  return lista.findIndex((item) => claveItem(item) === clave);
+}
+
+/**
+ * Vuelve a poner un ítem en su posición original (para «Deshacer»). Si ya hay otro igual en la lista,
+ * se suman las cantidades en vez de duplicar.
+ */
+export function insertarItem(lista: Lista, item: ItemLista, indice: number): ItemLista[] {
+  const clave = claveItem(item);
+  if (lista.some((i) => claveItem(i) === clave)) return fusionarItems([...lista, item]);
+  const copia = [...lista];
+  copia.splice(Math.max(0, Math.min(indice, copia.length)), 0, { ...item });
+  return copia;
+}
+
 export function quitarItem(lista: Lista, clave: string): ItemLista[] {
   return lista.filter((item) => claveItem(item) !== clave);
 }

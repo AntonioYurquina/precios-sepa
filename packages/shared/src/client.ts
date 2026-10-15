@@ -10,6 +10,7 @@ import {
   mensajeErrorDeRed,
   mensajePorEstado,
 } from './errors';
+import type { EstadoAdmin, RespuestaActualizar } from './admin';
 import type {
   CompararRequest,
   CompararResponse,
@@ -105,6 +106,7 @@ export function createApiClient(opciones: ApiClientOptions = {}) {
     ruta: string,
     init: RequestInit = {},
     signal?: AbortSignal,
+    { vacioOk = false }: { vacioOk?: boolean } = {},
   ): Promise<T> {
     // El fetch global se resuelve en cada llamada para no capturar uno viejo (tests, polyfills).
     const hacerFetch: FetchLike = opciones.fetch ?? ((i, o) => globalThis.fetch(i, o));
@@ -142,6 +144,7 @@ export function createApiClient(opciones: ApiClientOptions = {}) {
       throw new ApiError(mensaje, respuesta.status, detail);
     }
     if (cuerpo === null) {
+      if (vacioOk) return {} as T;
       throw new ApiError('El servidor respondió algo que no entendimos.', respuesta.status);
     }
     return cuerpo as T;
@@ -180,6 +183,21 @@ export function createApiClient(opciones: ApiClientOptions = {}) {
     listarSucursales(opts: SucursalesOptions = {}): Promise<Sucursal[]> {
       const query = construirQuery({ localidad: opts.localidad });
       return pedir<Sucursal[]>(`/sucursales${query}`, {}, opts.signal);
+    },
+
+    /** `GET /admin/estado` (requiere el token de administración). */
+    estadoAdmin(token: string, opts: RequestOptions = {}): Promise<EstadoAdmin> {
+      return pedir<EstadoAdmin>('/admin/estado', { headers: { Authorization: `Bearer ${token}` } }, opts.signal);
+    },
+
+    /** `POST /admin/actualizar` (202): dispara una actualización de precios. */
+    actualizarAdmin(token: string, opts: RequestOptions = {}): Promise<RespuestaActualizar> {
+      return pedir<RespuestaActualizar>(
+        '/admin/actualizar',
+        { method: 'POST', headers: { Authorization: `Bearer ${token}` } },
+        opts.signal,
+        { vacioOk: true },
+      );
     },
 
     /** `POST /listas/comparar` (JSON). */

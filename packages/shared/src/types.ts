@@ -12,6 +12,8 @@ export interface HealthResponse {
   /** Última fecha de datos cargada (ISO) o null si todavía no hay datos. */
   ultima_fecha: string | null;
   provincia: string;
+  /** Cuándo se actualizaron los precios por última vez (ISO con hora), si la API lo informa. */
+  ultima_actualizacion?: string | null;
 }
 
 // ---------------------------------------------------------------------------

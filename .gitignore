@@ -13,3 +13,6 @@ venv/
 .vite/
 *.tsbuildinfo
 .DS_Store
+
+# Worktrees de agentes
+.claude/
