@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -46,6 +47,22 @@ def bonito(texto: str) -> str:
         return texto
     palabras = texto.lower().split()
     return " ".join(p if (i and p in _MINUSCULAS) else p.capitalize() for i, p in enumerate(palabras))
+
+
+# La fuente carga la misma localidad de varias formas; se unifican para que el filtro por localidad sirva.
+_ALIAS_LOCALIDAD = [
+    (re.compile(r"^(ciudad de salta|salta capital|capital)$"), "Salta"),
+    (re.compile(r"casta.{0,6}ares"), "Salta"),  # barrio de la capital; en la fuente el «ñ» viene roto (U+FFFD)
+    (re.compile(r"^(oran|san ramon de la nueva oran)$"), "Orán"),
+]
+
+
+def canonizar_localidad(localidad: str) -> str:
+    clave = norm_texto(localidad)
+    for patron, canonica in _ALIAS_LOCALIDAD:
+        if patron.search(clave):
+            return canonica
+    return localidad
 
 
 def normalizar_url(url: str) -> str | None:
@@ -250,7 +267,7 @@ def _leer_sucursales(cadena: Cadena, filtro: FiltroProvincia, est: EstadCadena) 
             ic, ib, is_ = (mapa.get(fila, c) for c in ("id_comercio", "id_bandera", "id_sucursal"))
             if not (ic and ib and is_):
                 continue
-            localidad = bonito(mapa.get(fila, "localidad"))
+            localidad = canonizar_localidad(bonito(mapa.get(fila, "localidad")))
             lat = parse_coord(mapa.get(fila, "lat"), 90)
             lng = parse_coord(mapa.get(fila, "lng"), 180)
             if not _sucursal_coherente(codigo_prov, localidad, lat, lng):

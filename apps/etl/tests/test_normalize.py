@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from sepa_etl.load import bonito, normalizar_url
+from sepa_etl.load import bonito, canonizar_localidad, normalizar_url
 from sepa_etl.normalize import (
     FiltroProvincia,
     ean_valido,
@@ -98,3 +98,19 @@ def test_normalizar_url():
     assert normalizar_url("www.Carrefour.com.ar") == "https://www.carrefour.com.ar"
     assert normalizar_url("http://www.Veadigital.com.ar/") == "http://www.veadigital.com.ar"
     assert normalizar_url("  ") is None
+
+
+@pytest.mark.parametrize(
+    "entrada, esperado",
+    [
+        ("Ciudad de Salta", "Salta"),
+        ("Barrio Castaï¿½ares", "Salta"),
+        ("Barrio Castañares", "Salta"),
+        ("Oran", "Orán"),
+        ("San Ramon de la Nueva Oran", "Orán"),
+        ("Tartagal", "Tartagal"),
+        ("Salta", "Salta"),
+    ],
+)
+def test_canonizar_localidad(entrada, esperado):
+    assert canonizar_localidad(entrada) == esperado
