@@ -17,6 +17,7 @@ class HealthOut(BaseModel):
     status: str = "ok"
     ultima_fecha: date | None
     provincia: str
+    ultima_actualizacion: str | None = None  # ISO 8601 con zona: fin de la última corrida ok del ETL
 
 
 # ----------------------------------------------------------------------------------------

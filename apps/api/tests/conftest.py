@@ -14,6 +14,9 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://sepa:sepa@
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["SEPA_PROVINCIA"] = "salta"
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+# Nunca arrancar la programación diaria ni el ETL real durante los tests (bajaría cientos de MB).
+os.environ["ACTUALIZACION_AUTOMATICA"] = "false"
+os.environ.pop("ADMIN_TOKEN", None)
 
 import pytest  # noqa: E402
 import sqlalchemy as sa  # noqa: E402
@@ -41,6 +44,9 @@ def client(engine_test):
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from fakes import FakeEjecutor
 
+    app.state.ejecutor = FakeEjecutor()  # el lifespan usa este y no importa `sepa_etl`
     with TestClient(app) as c:
         yield c
+    app.state.ejecutor = None

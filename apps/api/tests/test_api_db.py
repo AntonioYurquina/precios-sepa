@@ -21,7 +21,9 @@ def post_json(client, items, localidad=None, incluir_promos=None, **params):
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "ultima_fecha": FECHA.isoformat(), "provincia": "salta"}
+    d = r.json()
+    assert d["status"] == "ok" and d["ultima_fecha"] == FECHA.isoformat() and d["provincia"] == "salta"
+    assert "ultima_actualizacion" in d  # null o ISO con zona; el detalle está en test_admin.py
 
 
 def test_cors_para_el_front(client):

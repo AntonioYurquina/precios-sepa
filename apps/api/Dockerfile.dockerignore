@@ -1,0 +1,19 @@
+# Con el contexto en la raíz del repo, BuildKit lee este archivo (<Dockerfile>.dockerignore).
+# Solo hacen falta apps/etl y apps/api: afuera todo lo demás (ZIPs de data/ pesan cientos de MB).
+.git
+.claude
+data
+docs
+node_modules
+**/node_modules
+apps/web
+packages
+db
+.env
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.egg-info
+**/build
+apps/*/tests

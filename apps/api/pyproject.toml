@@ -14,7 +14,11 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "pydantic>=2.7",
   "python-multipart>=0.0.9",
+  "tzdata>=2024.1",  # la imagen slim no trae la base de zonas horarias (SEPA_TZ)
 ]
+# Nota: la actualización de precios desde /admin usa el paquete `sepa-etl` (apps/etl). No se declara
+# como dependencia porque no está en PyPI: se instala aparte (`pip install -e ../etl`; el Dockerfile
+# instala ambos). Sin él, la API funciona igual pero /admin/actualizar responde 503.
 
 [project.optional-dependencies]
 dev = [

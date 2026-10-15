@@ -6,15 +6,22 @@ con un loader mínimo que NO pisa variables ya definidas en el entorno.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from dataclasses import dataclass
+from datetime import time
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .textos import sin_tildes
 
+log = logging.getLogger(__name__)
+
 CORS_DEFAULT = "http://localhost:5173,http://127.0.0.1:5173"
+TZ_DEFAULT = "America/Argentina/Salta"
+HORA_DEFAULT = "13:30"
 DATABASE_URL_DEFAULT = "postgresql://sepa:sepa@localhost:5432/sepa"
 
 # Códigos ISO 3166-2:AR. El ETL acepta tanto el nombre como el código («Salta», «AR-A»), así
@@ -86,23 +93,84 @@ def url_sqlalchemy(url: str) -> str:
     return url
 
 
+def _booleano(valor: str | None, default: bool) -> bool:
+    if valor is None or not valor.strip():
+        return default
+    return valor.strip().lower() in {"1", "true", "t", "yes", "y", "si", "sí", "on"}
+
+
+def _entero(valor: str | None, default: int, minimo: int = 1) -> int:
+    try:
+        return max(minimo, int(str(valor).strip())) if valor not in (None, "") else default
+    except ValueError:
+        log.warning("Valor entero inválido %r; uso %s", valor, default)
+        return default
+
+
+def parsear_hora(valor: str | None, default: str = HORA_DEFAULT) -> time:
+    """«13:30» -> time(13, 30). Si no se entiende, cae al default (y avisa en el log)."""
+    for candidato in (valor, default):
+        if not candidato:
+            continue
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", candidato)
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+            return time(int(m.group(1)), int(m.group(2)))
+        log.warning("Hora de actualización inválida %r; uso %s", candidato, default)
+    return time(13, 30)
+
+
+def cargar_zona(nombre: str | None) -> ZoneInfo:
+    for candidato in (nombre, TZ_DEFAULT):
+        try:
+            if candidato:
+                return ZoneInfo(candidato.strip())
+        except (ZoneInfoNotFoundError, ValueError):
+            log.warning("Zona horaria inválida %r; uso %s", candidato, TZ_DEFAULT)
+    return ZoneInfo("UTC")
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
     provincia: str
     cors_origins: tuple[str, ...]
+    # Administración y actualización automática (ver `routers/admin.py` y `programacion.py`)
+    admin_token: str | None = None
+    actualizacion_automatica: bool = True
+    hora_actualizacion: time = time(13, 30)
+    zona_horaria: str = TZ_DEFAULT
+    reintento_min: int = 30
+    scheduler_tick_s: int = 300
+    conservar_dias: int = 1
 
     @property
     def provincia_alias(self) -> list[str]:
         return alias_provincia(self.provincia)
 
+    @property
+    def database_url_psycopg(self) -> str:
+        """URL para psycopg directo (el ETL y las migraciones): `postgresql://` sin el driver."""
+        return self.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+    @property
+    def zona(self) -> ZoneInfo:
+        return cargar_zona(self.zona_horaria)
+
 
 @lru_cache
 def get_settings() -> Settings:
     cargar_dotenv()
-    origenes = os.environ.get("CORS_ORIGINS") or CORS_DEFAULT
+    env = os.environ.get
+    origenes = env("CORS_ORIGINS") or CORS_DEFAULT
     return Settings(
-        database_url=url_sqlalchemy(os.environ.get("DATABASE_URL") or DATABASE_URL_DEFAULT),
-        provincia=(os.environ.get("SEPA_PROVINCIA") or "salta").strip(),
+        database_url=url_sqlalchemy(env("DATABASE_URL") or DATABASE_URL_DEFAULT),
+        provincia=(env("SEPA_PROVINCIA") or "salta").strip(),
         cors_origins=tuple(o.strip() for o in origenes.split(",") if o.strip()),
+        admin_token=(env("ADMIN_TOKEN") or "").strip() or None,
+        actualizacion_automatica=_booleano(env("ACTUALIZACION_AUTOMATICA"), True),
+        hora_actualizacion=parsear_hora(env("SEPA_HORA_ACTUALIZACION")),
+        zona_horaria=(env("SEPA_TZ") or TZ_DEFAULT).strip(),
+        reintento_min=_entero(env("SEPA_REINTENTO_MIN"), 30),
+        scheduler_tick_s=_entero(env("SEPA_SCHEDULER_TICK_S"), 300),
+        conservar_dias=_entero(env("SEPA_CONSERVAR_DIAS"), 1),
     )
