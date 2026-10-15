@@ -1,4 +1,4 @@
-"""Carga del ZIP diario a Postgres: filtro por provincia, streaming y upserts idempotentes."""
+"""Carga del ZIP diario a Postgres: filtro por provincia, streaming y upserts que «pisan» los precios vigentes."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Callable
 
 import psycopg
 
@@ -23,7 +23,7 @@ from .normalize import (
     parse_coord,
     parse_precio,
 )
-from .parse import TIPOS_ARCHIVO, Cadena, LectorCsv, iter_cadenas
+from .parse import TIPOS_ARCHIVO, Cadena, LectorCsv, contar_cadenas, iter_cadenas
 from .schema import Mapa
 
 log = logging.getLogger("sepa_etl")
@@ -109,14 +109,22 @@ class EstadCadena:
     descartadas_parseo: int = 0
     sin_precio: int = 0
     sin_codigo: int = 0
-    insertadas: int = 0
+    duplicadas: int = 0  # mismo producto en la misma sucursal más de una vez: gana la primera fila
+    filas_nuevas: int = 0
+    filas_actualizadas: int = 0  # ya existía ese precio (misma fecha) pero con otros valores
+    purgadas: int = 0  # precios de fechas viejas borrados de las sucursales de esta cadena
     error: str | None = None
+
+    @property
+    def filas_escritas(self) -> int:
+        return self.filas_nuevas + self.filas_actualizadas
 
     def linea(self) -> str:
         return (
             f"{self.nombre}: sucursales {self.sucursales_ok}/{self.sucursales_leidas} · "
             f"filas leídas {self.productos_leidos}, filtradas {self.filtradas}, descartadas {self.descartadas_parseo} "
-            f"(sin precio {self.sin_precio}, sin código {self.sin_codigo}), insertadas {self.insertadas}"
+            f"(sin precio {self.sin_precio}, sin código {self.sin_codigo}, duplicadas {self.duplicadas}) · "
+            f"precios nuevos {self.filas_nuevas}, actualizados {self.filas_actualizadas}, purgados {self.purgadas}"
         )
 
 
@@ -124,10 +132,25 @@ class EstadCadena:
 class Resumen:
     fecha: date
     cadenas: list[EstadCadena] = field(default_factory=list)
+    # Filas borradas por la limpieza de huérfanos ({'productos': n, 'sucursales': n, 'comercios': n});
+    # None si no corrió (hubo cadenas con error).
+    huerfanos: dict[str, int] | None = None
 
     @property
-    def filas_insertadas(self) -> int:
-        return sum(c.insertadas for c in self.cadenas)
+    def filas_nuevas(self) -> int:
+        return sum(c.filas_nuevas for c in self.cadenas)
+
+    @property
+    def filas_actualizadas(self) -> int:
+        return sum(c.filas_actualizadas for c in self.cadenas)
+
+    @property
+    def filas_escritas(self) -> int:
+        return self.filas_nuevas + self.filas_actualizadas
+
+    @property
+    def precios_purgados(self) -> int:
+        return sum(c.purgadas for c in self.cadenas)
 
     @property
     def cadenas_con_error(self) -> list[EstadCadena]:
@@ -177,19 +200,60 @@ WHERE length(EXCLUDED.descripcion) > length(productos.descripcion)
    OR (productos.presentacion IS NULL AND EXCLUDED.presentacion IS NOT NULL)
 """
 
+# Los precios se «pisan»: si ya hay uno para (fecha, ean, sucursal) se actualiza, pero solo si cambió algo.
+# `xmax = 0` distingue la fila insertada de la actualizada; las idénticas no se reescriben ni se devuelven.
+# Postgres no deja leer columnas de sistema a través de la tabla particionada, así que se inserta directo en la
+# partición del mes ({tabla}, ver `nombre_particion`): todas las filas de una corrida tienen la misma fecha.
 SQL_INSERT_PRECIOS = """
-INSERT INTO precios (fecha, ean, sucursal_id, precio_lista, precio_promo1, promo1_desc, precio_promo2, promo2_desc)
+INSERT INTO {tabla} AS precios (fecha, ean, sucursal_id, precio_lista, precio_promo1, promo1_desc, precio_promo2, promo2_desc)
 SELECT fecha, ean, sucursal_id, precio_lista, precio_promo1, promo1_desc, precio_promo2, promo2_desc
 FROM stg_precios
-ON CONFLICT DO NOTHING
+ON CONFLICT (fecha, ean, sucursal_id) DO UPDATE SET
+  precio_lista  = EXCLUDED.precio_lista,
+  precio_promo1 = EXCLUDED.precio_promo1,
+  promo1_desc   = EXCLUDED.promo1_desc,
+  precio_promo2 = EXCLUDED.precio_promo2,
+  promo2_desc   = EXCLUDED.promo2_desc
+WHERE (precios.precio_lista, precios.precio_promo1, precios.promo1_desc, precios.precio_promo2, precios.promo2_desc)
+      IS DISTINCT FROM
+      (EXCLUDED.precio_lista, EXCLUDED.precio_promo1, EXCLUDED.promo1_desc, EXCLUDED.precio_promo2, EXCLUDED.promo2_desc)
+RETURNING (xmax = 0) AS nueva
 """
+
+# Retención: precios anteriores a la ventana, de todas las sucursales (vengan o no en el archivo) de la cadena.
+SQL_PURGAR_PRECIOS = """
+DELETE FROM precios
+WHERE fecha < %s
+  AND sucursal_id IN (SELECT id FROM sucursales WHERE id_comercio = ANY(%s))
+"""
+
+# Huérfanos, en orden inverso a las FKs: primero lo que cuelga de `precios`, al final los comercios.
+SQL_HUERFANOS = (
+    ("productos", "DELETE FROM productos p WHERE NOT EXISTS (SELECT 1 FROM precios WHERE ean = p.ean)"),
+    ("sucursales", "DELETE FROM sucursales s WHERE NOT EXISTS (SELECT 1 FROM precios WHERE sucursal_id = s.id)"),
+    (
+        "comercios",
+        "DELETE FROM comercios c WHERE NOT EXISTS "
+        "(SELECT 1 FROM sucursales s WHERE s.id_comercio = c.id_comercio AND s.id_bandera = c.id_bandera)",
+    ),
+)
+
+# Migración idempotente de `etl_runs` para bases creadas con el esquema anterior.
+SQL_ESQUEMA_ETL_RUNS = (
+    "ALTER TABLE etl_runs ADD COLUMN IF NOT EXISTS origen TEXT",
+    "ALTER TABLE etl_runs ADD COLUMN IF NOT EXISTS finalizado_en TIMESTAMPTZ",
+)
+
+
+def nombre_particion(fecha: date) -> str:
+    return f"precios_{fecha.year}_{fecha.month:02d}"
 
 
 def asegurar_particion(conn: psycopg.Connection, fecha: date) -> str:
     """Crea la partición mensual de `precios` si falta."""
     inicio = fecha.replace(day=1)
     fin = date(inicio.year + (inicio.month == 12), inicio.month % 12 + 1, 1)
-    nombre = f"precios_{inicio.year}_{inicio.month:02d}"
+    nombre = nombre_particion(fecha)
     conn.execute(
         f"CREATE TABLE IF NOT EXISTS {nombre} PARTITION OF precios "
         f"FOR VALUES FROM ('{inicio.isoformat()}') TO ('{fin.isoformat()}')"
@@ -197,10 +261,17 @@ def asegurar_particion(conn: psycopg.Connection, fecha: date) -> str:
     return nombre
 
 
-def _volcar(cur: psycopg.Cursor, productos: list[tuple], precios: list[tuple]) -> int:
-    """Vuelca un lote vía COPY a tablas temporales y los upsertea. Devuelve filas de precios nuevas."""
+def asegurar_esquema(conn: psycopg.Connection) -> None:
+    """Agrega a `etl_runs` las columnas que usa la corrida diaria (`origen`, `finalizado_en`) si faltan."""
+    with conn.transaction():
+        for ddl in SQL_ESQUEMA_ETL_RUNS:
+            conn.execute(ddl)
+
+
+def _volcar(cur: psycopg.Cursor, tabla: str, productos: list[tuple], precios: list[tuple]) -> tuple[int, int]:
+    """Vuelca un lote vía COPY a tablas temporales y los upsertea. Devuelve (precios nuevos, precios actualizados)."""
     if not precios:
-        return 0
+        return 0, 0
     cur.execute("TRUNCATE stg_productos, stg_precios")
     with cur.copy("COPY stg_productos (ean, descripcion, marca, presentacion, ean_valido) FROM STDIN") as cp:
         for fila in productos:
@@ -212,8 +283,9 @@ def _volcar(cur: psycopg.Cursor, productos: list[tuple], precios: list[tuple]) -
         for fila in precios:
             cp.write_row(fila)
     cur.execute(SQL_UPSERT_PRODUCTOS)
-    cur.execute(SQL_INSERT_PRECIOS)
-    return cur.rowcount
+    cur.execute(SQL_INSERT_PRECIOS.format(tabla=tabla))
+    nuevas = sum(1 for (nueva,) in cur.fetchall() if nueva)
+    return nuevas, cur.rowcount - nuevas
 
 
 # ---------------------------------------------------------------- carga por cadena
@@ -305,6 +377,9 @@ def _cargar_productos(
     """Recorre productos.csv en streaming; solo se insertan precios de sucursales que pasaron el filtro."""
     productos: dict[str, tuple] = {}
     precios: list[tuple] = []
+    # ON CONFLICT DO UPDATE no admite la misma clave dos veces en un lote: los repetidos se descartan desde acá.
+    vistos: set[tuple[str, str]] = set()
+    tabla = nombre_particion(fecha)
     with cadena.abrir("productos") as fp, conn.cursor() as cur:
         lector = LectorCsv(fp)
         mapa = Mapa("productos", lector.info.encabezados)
@@ -312,7 +387,9 @@ def _cargar_productos(
             raise ValueError(f"productos.csv: columnas obligatorias sin mapear {mapa.obligatorios_faltantes}")
 
         def volcar() -> None:
-            est.insertadas += _volcar(cur, list(productos.values()), precios)
+            nuevas, actualizadas = _volcar(cur, tabla, list(productos.values()), precios)
+            est.filas_nuevas += nuevas
+            est.filas_actualizadas += actualizadas
             productos.clear()
             precios.clear()
 
@@ -336,13 +413,17 @@ def _cargar_productos(
             if not es_ean:
                 # Código interno de la cadena: se prefija para que no choque con el de otras cadenas.
                 codigo = f"INT-{clave[0]}-{codigo}"
+            sucursal_id = sucursales[clave][0]
+            if (codigo, sucursal_id) in vistos:
+                est.duplicadas += 1
+                continue
+            vistos.add((codigo, sucursal_id))
             valido = es_ean and ean_valido(codigo)
             actual = productos.get(codigo)
             if actual is None or len(descripcion) > len(actual[1]):
                 productos[codigo] = (
                     codigo, descripcion, mapa.get(fila, "marca") or None, presentacion(mapa, fila), valido,
                 )
-            sucursal_id = sucursales[clave][0]
             precios.append((
                 fecha, codigo, sucursal_id, lista,
                 promo1, (mapa.get(fila, "promo1_desc") or None) if promo1 is not None else None,
@@ -368,8 +449,14 @@ def procesar_cadena(
 
     comercios = _leer_comercios(cadena)
     sucursales = _leer_sucursales(cadena, filtro, est)
+    ids_comercio = {ic for ic, _ in comercios} | {s[1] for s in sucursales.values()}
     if not sucursales:
-        return est  # ninguna sucursal en la provincia: ni siquiera se lee productos.csv
+        # Ninguna sucursal en la provincia: ni siquiera se lee productos.csv. Si la cadena dejó de operar acá, sus
+        # precios viejos ya no corresponden (con sucursales.csv vacío no se purga: es más probable un archivo roto).
+        if est.sucursales_leidas:
+            with conn.transaction():
+                _purgar_viejos(conn, ids_comercio, fecha, est)
+        return est
 
     with conn.transaction():
         for (ic, ib) in sorted({(s[1], s[2]) for s in sucursales.values()}):
@@ -378,7 +465,31 @@ def procesar_cadena(
         with conn.cursor() as cur:
             cur.executemany(SQL_UPSERT_SUCURSAL, list(sucursales.values()))
         _cargar_productos(conn, cadena, sucursales, fecha, batch_size, est)
+        # Misma transacción que la carga: si algo falla, la cadena conserva sus precios anteriores.
+        _purgar_viejos(conn, ids_comercio, fecha, est)
     return est
+
+
+def _purgar_viejos(conn: psycopg.Connection, ids_comercio: set[str], fecha: date, est: EstadCadena) -> None:
+    """Borra los precios con fecha < `fecha` − (N−1) días de las sucursales de la cadena (N = SEPA_CONSERVAR_DIAS)."""
+    dias = config.conservar_dias()
+    if dias <= 0 or not ids_comercio:
+        return
+    limite = fecha - timedelta(days=dias - 1)
+    est.purgadas = conn.execute(SQL_PURGAR_PRECIOS, (limite, sorted(ids_comercio))).rowcount
+
+
+def limpiar_huerfanos(conn: psycopg.Connection) -> dict[str, int]:
+    """Borra productos sin precios, sucursales sin precios y comercios sin sucursales. Devuelve los conteos."""
+    borrados: dict[str, int] = {}
+    with conn.transaction():
+        for tabla, sql in SQL_HUERFANOS:
+            borrados[tabla] = conn.execute(sql).rowcount
+    log.info(
+        "Huérfanos borrados: %d productos, %d sucursales, %d comercios",
+        borrados["productos"], borrados["sucursales"], borrados["comercios"],
+    )
+    return borrados
 
 
 # ---------------------------------------------------------------- orquestación
@@ -392,44 +503,87 @@ def _fecha_de_datos(zip_path: Path, fecha: date | None) -> date:
     return datetime.fromtimestamp(zip_path.stat().st_mtime).date()
 
 
-def cargar_zip(zip_path: Path, fecha: date | None = None, batch_size: int = 5000, database_url: str | None = None) -> Resumen:
-    """Carga un ZIP diario. Un sub-ZIP con problemas se loguea y se sigue con el resto."""
+def cargar_cadenas(
+    conn: psycopg.Connection,
+    zip_path: Path,
+    resumen: Resumen,
+    batch_size: int = 5000,
+    progreso: Callable[[int, int], None] | None = None,
+) -> None:
+    """Carga todas las cadenas del ZIP con una conexión en autocommit, acumulando en `resumen`.
+
+    `progreso(i, n)` se llama al empezar cada cadena (i de n, desde 1). Una cadena con problemas se loguea y se
+    sigue con el resto. No registra la corrida ni limpia huérfanos: eso lo hace quien llama.
+    """
     filtro = FiltroProvincia(config.provincias())
+    log.info("Cargando %s (datos del %s) · provincias: %s", zip_path.name, resumen.fecha, sorted(filtro.codigos))
+    asegurar_particion(conn, resumen.fecha)
+    for ddl in SQL_STAGING:
+        conn.execute(ddl)
+    total = contar_cadenas(zip_path)
+    for i, cadena in enumerate(iter_cadenas(zip_path, config.data_dir()), start=1):
+        if progreso:
+            progreso(i, total)
+        try:
+            est = procesar_cadena(conn, cadena, filtro, resumen.fecha, batch_size)
+        except Exception as exc:  # una cadena rota no aborta la corrida (su transacción ya se revirtió)
+            est = EstadCadena(nombre=cadena.nombre.rsplit("/", 1)[-1], error=f"{type(exc).__name__}: {exc}")
+        if est.error:
+            log.error("%s: ERROR %s", est.nombre, est.error)
+        elif est.sucursales_ok or est.productos_leidos:
+            log.info(est.linea())
+        elif est.purgadas:
+            log.info("%s: sin sucursales en el filtro · purgados %d precios viejos", est.nombre, est.purgadas)
+        else:
+            log.debug("%s: sin sucursales en el filtro", est.nombre)
+        resumen.cadenas.append(est)
+
+
+def detalle_corrida(resumen: Resumen) -> str:
+    """Texto para `etl_runs.detalle`."""
+    con_sucursales = sum(1 for c in resumen.cadenas if c.sucursales_ok)
+    texto = (
+        f"{len(resumen.cadenas)} cadenas, {con_sucursales} con sucursales en el filtro, "
+        f"{resumen.filas_nuevas} precios nuevos, {resumen.filas_actualizadas} actualizados, "
+        f"{resumen.precios_purgados} purgados."
+    )
+    if resumen.huerfanos is not None:
+        texto += (
+            f" Huérfanos borrados: {resumen.huerfanos['productos']} productos, "
+            f"{resumen.huerfanos['sucursales']} sucursales, {resumen.huerfanos['comercios']} comercios."
+        )
+    con_error = resumen.cadenas_con_error
+    if con_error:
+        texto += " Sin limpieza de huérfanos por cadenas con error. Con error: "
+        texto += "; ".join(f"{c.nombre} ({c.error})" for c in con_error)
+    return texto
+
+
+def cargar_zip(
+    zip_path: Path,
+    fecha: date | None = None,
+    batch_size: int = 5000,
+    database_url: str | None = None,
+    progreso: Callable[[int, int], None] | None = None,
+) -> Resumen:
+    """Carga un ZIP diario (pisa precios, purga fechas viejas, limpia huérfanos) y registra la corrida en `etl_runs`."""
     fecha = _fecha_de_datos(zip_path, fecha)
     meta = leer_meta(zip_path)
     resumen = Resumen(fecha=fecha)
-    log.info("Cargando %s (datos del %s) · provincias: %s", zip_path.name, fecha, sorted(filtro.codigos))
     inicio = time.monotonic()
 
     with psycopg.connect(database_url or config.database_url(), autocommit=True) as conn:
-        asegurar_particion(conn, fecha)
-        for ddl in SQL_STAGING:
-            conn.execute(ddl)
+        asegurar_esquema(conn)
         try:
-            for cadena in iter_cadenas(zip_path, config.data_dir()):
-                try:
-                    est = procesar_cadena(conn, cadena, filtro, fecha, batch_size)
-                except Exception as exc:  # una cadena rota no aborta la corrida (su transacción ya se revirtió)
-                    est = EstadCadena(nombre=cadena.nombre.rsplit("/", 1)[-1], error=f"{type(exc).__name__}: {exc}")
-                if est.error:
-                    log.error("%s: ERROR %s", est.nombre, est.error)
-                elif est.sucursales_ok or est.productos_leidos:
-                    log.info(est.linea())
-                else:
-                    log.debug("%s: sin sucursales en el filtro", est.nombre)
-                resumen.cadenas.append(est)
+            cargar_cadenas(conn, zip_path, resumen, batch_size, progreso)
+            if not resumen.cadenas_con_error:
+                resumen.huerfanos = limpiar_huerfanos(conn)
         except Exception as exc:
-            _registrar_corrida(conn, fecha, meta.get("url"), resumen.filas_insertadas, "error", f"{type(exc).__name__}: {exc}")
+            _registrar_corrida(conn, fecha, meta.get("url"), resumen.filas_escritas, "error", f"{type(exc).__name__}: {exc}")
             raise
-
-        con_error = resumen.cadenas_con_error
-        detalle = (
-            f"{len(resumen.cadenas)} cadenas, {sum(1 for c in resumen.cadenas if c.sucursales_ok)} con sucursales en el filtro, "
-            f"{resumen.filas_insertadas} precios nuevos."
-        )
-        if con_error:
-            detalle += " Con error: " + "; ".join(f"{c.nombre} ({c.error})" for c in con_error)
-        _registrar_corrida(conn, fecha, meta.get("url"), resumen.filas_insertadas, "error" if con_error else "ok", detalle)
+        detalle = detalle_corrida(resumen)
+        estado = "error" if resumen.cadenas_con_error else "ok"
+        _registrar_corrida(conn, fecha, meta.get("url"), resumen.filas_escritas, estado, detalle)
 
     log.info("Listo en %.0f s. %s", time.monotonic() - inicio, detalle)
     return resumen
@@ -437,6 +591,7 @@ def cargar_zip(zip_path: Path, fecha: date | None = None, batch_size: int = 5000
 
 def _registrar_corrida(conn: psycopg.Connection, fecha: date, url: str | None, filas: int, estado: str, detalle: str) -> None:
     conn.execute(
-        "INSERT INTO etl_runs (fecha_datos, recurso_url, filas_precios, estado, detalle) VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO etl_runs (fecha_datos, recurso_url, filas_precios, estado, detalle, origen, finalizado_en) "
+        "VALUES (%s, %s, %s, %s, %s, 'cli', now())",
         (fecha, url, filas, estado, detalle),
     )

@@ -6,6 +6,7 @@ import pytest
 
 from sepa_etl.parse import (
     LectorCsv,
+    contar_cadenas,
     detectar_delimitador,
     detectar_encoding,
     iter_cadenas,
@@ -131,3 +132,16 @@ def test_iter_cadenas_zip_plano_agrupa_por_carpeta(tmp_path):
     cadenas = list(iter_cadenas(destino, tmp_path))
     assert sorted(c.nombre for c in cadenas) == ["cadena_coma_bom", "cadena_pipe_latin1"]
     assert all(len(c.miembros) == 3 for c in cadenas)
+
+
+def test_contar_cadenas_coincide_con_lo_que_entrega_iter_cadenas(zip_diario, tmp_path):
+    anidado = zip_diario(con_roto=True)
+    assert contar_cadenas(anidado) == len(list(iter_cadenas(anidado, tmp_path))) == 3
+
+    plano = tmp_path / "plano.zip"
+    with zipfile.ZipFile(plano, "w") as z:
+        for carpeta in ("cadena_pipe_latin1", "cadena_coma_bom"):
+            for archivo in (FIXTURES / carpeta).glob("*.csv"):
+                z.write(archivo, f"{carpeta}/{archivo.name}")
+        z.writestr("suelto/readme.txt", "sin datos")  # carpeta sin CSV de SEPA: no es una cadena
+    assert contar_cadenas(plano) == len(list(iter_cadenas(plano, tmp_path))) == 2

@@ -18,25 +18,40 @@ E_CIRUELA = "7790742000019"
 E_CAFE = "7790999999999"
 
 
-def _zip_de_carpeta(carpeta: Path) -> bytes:
+def consultar(url: str, sql: str, params=None) -> list[tuple]:
+    with psycopg.connect(url) as conn:
+        return conn.execute(sql, params).fetchall()
+
+
+def _zip_de_carpeta(carpeta: Path, reemplazos: dict[str, str]) -> bytes:
     import io
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for archivo in sorted(carpeta.glob("*.csv")):
-            z.write(archivo, archivo.name)
+            contenido = archivo.read_bytes()
+            for viejo, nuevo in reemplazos.items():
+                contenido = contenido.replace(viejo.encode("latin-1"), nuevo.encode("latin-1"))
+            z.writestr(archivo.name, contenido)
     return buf.getvalue()
 
 
 @pytest.fixture
 def zip_diario(tmp_path: Path):
-    """Construye un ZIP diario como el real: sub-ZIPs por cadena (opcionalmente uno corrupto)."""
+    """Construye un ZIP diario como el real: sub-ZIPs por cadena (opcionalmente uno corrupto).
 
-    def construir(con_roto: bool = False) -> Path:
+    `reemplazos` {texto: texto} se aplica a los CSV de las dos cadenas (para simular que cambió un precio, que una
+    sucursal ya no viene, etc.); `rotas` son las cadenas ('77', '99') que se entregan vacías, como el sub-ZIP de
+    0 bytes del archivo oficial.
+    """
+
+    def construir(con_roto: bool = False, reemplazos: dict[str, str] | None = None, rotas: tuple[str, ...] = ()) -> Path:
+        reemplazos = reemplazos or {}
         destino = tmp_path / "sepa_test.zip"
         with zipfile.ZipFile(destino, "w", zipfile.ZIP_STORED) as z:
-            z.writestr("2026-10-15/sepa_1_comercio-sepa-77.zip", _zip_de_carpeta(FIXTURES / "cadena_coma_bom"))
-            z.writestr("2026-10-15/sepa_1_comercio-sepa-99.zip", _zip_de_carpeta(FIXTURES / "cadena_pipe_latin1"))
+            for comercio, carpeta in (("77", "cadena_coma_bom"), ("99", "cadena_pipe_latin1")):
+                contenido = b"" if comercio in rotas else _zip_de_carpeta(FIXTURES / carpeta, reemplazos)
+                z.writestr(f"2026-10-15/sepa_1_comercio-sepa-{comercio}.zip", contenido)
             if con_roto:
                 z.writestr("2026-10-15/sepa_2_comercio-sepa-36.zip", b"")  # como en el ZIP oficial: 0 bytes
         return destino
