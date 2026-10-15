@@ -91,7 +91,7 @@ def test_precios_en_cero_o_negativos_no_existen():
 
 
 def test_la_promo_trae_su_vencimiento():
-    r = elegir("100", "80", "Llevando 2. Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026")
+    r = elegir("100", "80", "20% con cualquier medio de pago. Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026")
     assert r.es_promo and r.promo_hasta == date(2026, 10, 18)
     r = elegir("100", "80", "Hasta Agotar Stock")
     assert r.es_promo and r.promo_hasta is None
@@ -120,3 +120,133 @@ def test_sin_incluir_promos_y_sin_lista_se_usa_la_promo():
     # pero una promo vencida tampoco sirve de salvavidas
     assert elegir(None, "80", "Hasta el 01/10/2026", incluir_promos=False) is None
     assert elegir("0", "80", "Hasta el 20/10/2026", incluir_promos=False).precio == D("80")
+
+
+# --- Condición de cantidad ("Llevando 2 unidades", 3X2, 2DO AL 50%) -----------------------------
+from app.promos import cantidad_minima, hoy as hoy_en_zona, promo_absurda  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "leyenda,minimo",
+    [
+        ("Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026 - Stock: Hasta agotar stock.", 2),
+        ("llevando 3", 3),
+        ("Llevando 2", 2),
+        ("Lleve 3 y pague 2", 3),
+        ("33% de descuento. 3X2 BOMBON OREO MILK - Vigencia: Desde el 15/10/2026 hasta el 14/11/2026", 3),
+        ("50% de descuento. 2X1 ALFJ MANI FULBIT", 2),
+        ("25% de descuento. 2DO AL 50% ADES CEPI - Vigencia: Desde el 14/10/2026 hasta el 19/10/2026", 2),
+        ("35% de descuento. 2DO AL 70% 9 DE ORO", 2),
+        ("2da unidad al 50%", 2),
+        ("Segunda unidad 70%", 2),
+        ("A partir de 6 unidades", 6),
+        ("Llevando 1800 unidades - Vigencia: Desde el 01/10/2026 Hasta el 21/10/2026", 1800),
+    ],
+)
+def test_cantidad_minima(leyenda, minimo):
+    assert cantidad_minima(leyenda) == minimo
+
+
+@pytest.mark.parametrize(
+    "leyenda",
+    [
+        None,
+        "",
+        "25% de descuento con cualquier medio de pago - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026",
+        "25% de descuento. Precio Promocional Exclusivo DIA en Sucursales Indicadas Hasta Agotar Stock o Finalice Vigencia.",
+        "40% de descuento. 40% ELVIVE - Vigencia: Desde el 14/10/2026 hasta el 19/10/2026",
+        "Pack 2 unidades",                    # no se adivina: no dice «llevando»
+        "25% PAPEL HIGIENICO 4X80M",          # medidas del producto, no «lleve 4 pague 80»
+        "6x30m",
+        "Desde el 07/10/2026",                # «desde» + fecha no es una cantidad
+        "Precio exclusivo. Hasta 20/10/2026",
+    ],
+)
+def test_sin_condicion_de_cantidad(leyenda):
+    assert cantidad_minima(leyenda) is None
+
+
+def test_promo_absurda_mas_de_99_unidades():
+    assert promo_absurda("Llevando 1800 unidades") is True
+    assert promo_absurda("Llevando 99 unidades") is False
+    assert promo_absurda("Llevando 2 unidades") is False
+
+
+LLEVANDO2 = "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026"
+
+
+def test_promo_por_cantidad_no_aplica_con_menos_unidades_que_el_minimo():
+    r = elegir("12900", "6450", LLEVANDO2, cantidad=D(1))
+    assert (r.precio, r.es_promo, r.promo_desc, r.promo_hasta) == (D("12900"), False, None, None)
+    assert elegir("12900", "6450", LLEVANDO2, cantidad=D("1.5")).es_promo is False
+
+
+def test_promo_por_cantidad_aplica_con_el_minimo_o_mas():
+    r = elegir("12900", "6450", LLEVANDO2, cantidad=D(2))
+    assert (r.precio, r.es_promo, r.promo_desc, r.promo_hasta) == (D("6450"), True, LLEVANDO2, date(2026, 10, 18))
+    assert elegir("12900", "6450", LLEVANDO2, cantidad=D(4)).precio == D("6450")  # múltiplo: todas con promo
+
+
+def test_promo_por_cantidad_cubre_solo_los_multiplos_y_el_resto_va_a_lista():
+    # 3 unidades con «Llevando 2»: 2 a 6450 + 1 a 12900 = 25800 -> 8600 por unidad
+    r = elegir("12900", "6450", LLEVANDO2, cantidad=D(3))
+    assert r.es_promo is True and r.precio * 3 == D("25800")
+    assert r.promo_desc.startswith(LLEVANDO2) and "la promo cubre 2 de las 3 unidades" in r.promo_desc
+    assert r.promo_hasta == date(2026, 10, 18)
+    # 2.5 unidades -> 2 con promo y 0.5 a lista
+    r = elegir("12900", "6450", LLEVANDO2, cantidad=D("2.5"))
+    assert r.precio * D("2.5") == D("6450") * 2 + D("12900") * D("0.5")
+    assert "2 de las 2.5 unidades" in r.promo_desc
+
+
+def test_promo_por_cantidad_3x2_y_2do_al_50():
+    tres_por_dos = "33% de descuento. 3X2 BOMBON OREO MILK - Vigencia: Desde el 15/10/2026 hasta el 14/11/2026"
+    assert elegir("300", "200", tres_por_dos, cantidad=D(2)).es_promo is False
+    assert elegir("300", "200", tres_por_dos, cantidad=D(3)).precio == D("200")
+    segunda = "25% de descuento. 2DO AL 50% ADES CEPI"
+    assert elegir("200", "150", segunda, cantidad=D(1)).es_promo is False
+    assert elegir("200", "150", segunda, cantidad=D(2)).precio == D("150")
+
+
+def test_promo_por_cantidad_sin_lista_y_sin_cantidad_suficiente_no_hay_precio():
+    assert elegir(None, "6450", LLEVANDO2, cantidad=D(1)) is None
+    r = elegir(None, "6450", LLEVANDO2, cantidad=D(3))      # sin lista: no hay con qué completar, va todo a la promo
+    assert r.precio == D("6450") and r.promo_desc == LLEVANDO2
+
+
+def test_gana_la_otra_promo_si_la_mas_barata_no_alcanza_la_cantidad():
+    r = elegir("100", "50", "Llevando 3 unidades", "80", "Promo sin condición", cantidad=D(2))
+    assert (r.precio, r.promo_desc) == (D("80"), "Promo sin condición")
+
+
+def test_promo_con_condicion_absurda_se_ignora_aunque_alcance_la_cantidad():
+    r = elegir("950", "100", "Llevando 1800 unidades - Vigencia: Desde el 01/10/2026 Hasta el 21/10/2026", cantidad=D(2000))
+    assert (r.precio, r.es_promo, r.promo_desc) == (D("950"), False, None)
+
+
+def test_sin_incluir_promos_la_condicion_de_cantidad_no_importa():
+    assert elegir("12900", "6450", LLEVANDO2, cantidad=D(2), incluir_promos=False).precio == D("12900")
+
+
+# --- «Hoy» en la zona horaria de la tienda --------------------------------------------------------
+def test_hoy_usa_la_zona_horaria_de_salta_y_no_utc():
+    from datetime import datetime, timezone
+
+    # 22:00 del 15/10 en Salta (UTC-3) es la 01:00 UTC del 16/10: «hoy» sigue siendo el 15.
+    assert hoy_en_zona(datetime(2026, 10, 16, 1, 0, tzinfo=timezone.utc)) == date(2026, 10, 15)
+    assert hoy_en_zona(datetime(2026, 10, 16, 3, 0, tzinfo=timezone.utc)) == date(2026, 10, 16)  # medianoche local
+    # y una promo «hasta el 15/10» sigue vigente a las 22:00 locales (con «hoy» en UTC se perdía a las 21:00)
+    hoy_local = hoy_en_zona(datetime(2026, 10, 16, 1, 0, tzinfo=timezone.utc))
+    assert promo_vigente("Hasta el 15/10/2026", hoy_local) is True
+
+
+def test_hoy_respeta_sepa_tz(monkeypatch):
+    import dataclasses
+    from datetime import datetime, timezone
+
+    from app.config import get_settings
+
+    en_utc = dataclasses.replace(get_settings(), zona_horaria="UTC")
+    monkeypatch.setattr("app.promos.get_settings", lambda: en_utc)
+    assert hoy_en_zona(datetime(2026, 10, 16, 1, 0, tzinfo=timezone.utc)) == date(2026, 10, 16)
+    assert hoy_en_zona(datetime(2026, 10, 16, 1, 0)) == date(2026, 10, 16)  # sin zona se toma como UTC

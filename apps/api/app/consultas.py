@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -15,7 +15,7 @@ from .busqueda import MIN_CARACTERES, UMBRAL_BUSQUEDA, es_busqueda_por_ean, norm
 from .comparador import Oferta, dinero
 from .config import get_settings
 from .models import Comercio, Precio, Producto, Sucursal
-from .promos import elegir_precio, parsear_vigencia, promo_vigente
+from .promos import elegir_precio, parsear_vigencia, promo_ignorada
 from .resolucion import MAX_CANDIDATOS, UMBRAL_CANDIDATO, Candidato
 from .textos import normalizar
 from .tiendas import resolver_tienda
@@ -72,6 +72,15 @@ def _set_umbral(session: Session, umbral: float) -> None:
 # Fechas
 # --------------------------------------------------------------------------------------
 def ultima_fecha(session: Session) -> date | None:
+    """Última `fecha` con precios cargados: es la «fecha vigente» de TODA la API.
+
+    Es el `max(fecha)` global a propósito. El ETL carga por cadena (una transacción cada una), así que
+    mientras corre —o si una cadena falla— la fecha más nueva puede tener solo parte de las cadenas, y
+    eso es lo que ve la API. Se acepta porque la política es «pisar»: la corrida deja un único día en
+    la base y el ETL limpia los anteriores, de modo que no queda una fecha vieja completa a la cual
+    volver; con otra política habría que elegir la última fecha con `etl_runs.estado = 'ok'` o la que
+    tenga todas las banderas de la anterior. Quien necesite otro día puede pasar `?fecha=`.
+    """
     return session.execute(select(func.max(Precio.fecha))).scalar()
 
 
@@ -258,8 +267,11 @@ def precios_de_producto(
 ) -> list[dict[str, Any]]:
     """Precios de un EAN por sucursal, del más barato al más caro.
 
-    Las promos vencidas (fecha «hasta» anterior a `hoy`) se tratan como si no existieran: no
-    entran en `mejor_precio` y no se muestran. Cada promo trae su vencimiento (`promoN_hasta`).
+    Las promos vencidas (fecha «hasta» anterior a `hoy`) o con una condición absurda se tratan
+    como si no existieran: no entran en `mejor_precio` y no se muestran. Cada promo trae su
+    vencimiento (`promoN_hasta`). `mejor_precio` es el precio de UNA unidad: una promo que exige
+    llevar 2 («Llevando 2 unidades», «3X2», «2DO AL 50%») no entra, aunque se sigue mostrando
+    en `precio_promoN`/`promoN_desc` para que el cliente vea la condición.
     """
     if fecha is None:
         return []
@@ -292,8 +304,8 @@ def precios_de_producto(
         )
         if elegido is None:
             continue
-        vigente1 = r.precio_promo1 is not None and promo_vigente(r.promo1_desc, hoy)
-        vigente2 = r.precio_promo2 is not None and promo_vigente(r.promo2_desc, hoy)
+        vigente1 = r.precio_promo1 is not None and not promo_ignorada(r.promo1_desc, hoy)
+        vigente2 = r.precio_promo2 is not None and not promo_ignorada(r.promo2_desc, hoy)
         s = r.Sucursal
         filas.append(
             {
@@ -329,11 +341,13 @@ def ofertas_de_lista(
     localidad: str | None,
     hoy: date,
     incluir_promos: bool = True,
+    cantidades: Mapping[str, Decimal] | None = None,
 ) -> tuple[list[Oferta], dict[str, dict[str, Any]]]:
-    """Ofertas (precio a usar por EAN y sucursal) y la info de las sucursales involucradas.
+    """Ofertas (precio unitario a usar por EAN y sucursal) y la info de las sucursales involucradas.
 
-    Reglas de precio en `promos.elegir_precio` (promos vencidas ignoradas; `incluir_promos=False`
-    usa el precio de lista).
+    Reglas de precio en `promos.elegir_precio`: promos vencidas ignoradas, promos por cantidad
+    («Llevando 2 unidades») solo si `cantidades[ean]` llega al mínimo, y `incluir_promos=False`
+    usa el precio de lista.
     """
     if not eans or fecha is None:
         return [], {}
@@ -365,7 +379,7 @@ def ofertas_de_lista(
     for r in session.execute(stmt):
         elegido = elegir_precio(
             r.precio_lista, r.precio_promo1, r.promo1_desc, r.precio_promo2, r.promo2_desc,
-            hoy=hoy, incluir_promos=incluir_promos,
+            hoy=hoy, incluir_promos=incluir_promos, cantidad=(cantidades or {}).get(r.ean, Decimal(1)),
         )
         if elegido is None:
             continue

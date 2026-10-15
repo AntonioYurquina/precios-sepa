@@ -96,7 +96,7 @@ class ItemIn(BaseModel):
 
     ean: str | None = Field(None, description="EAN del producto.")
     q: str | None = Field(None, description="Texto a buscar si no se conoce el EAN (o si el EAN no existe).")
-    cantidad: float = Field(1, gt=0, allow_inf_nan=False, description="Mayor a 0. Default 1.")
+    cantidad: float = Field(1, gt=0, le=9999, allow_inf_nan=False, description="Mayor a 0 y hasta 9999. Default 1.")
 
     @field_validator("ean", mode="before")
     @classmethod

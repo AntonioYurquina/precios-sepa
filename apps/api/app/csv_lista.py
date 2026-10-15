@@ -17,6 +17,11 @@ from .textos import normalizar
 
 MAX_BYTES = 1_000_000  # 1 MB
 MAX_ITEMS = 500
+CANTIDAD_MAX = 9999  # tope de negocio por ítem (el front usa el mismo)
+
+# Solo números simples: `2`, `1.5`, `1,5`, `.5`. Se valida el TEXTO antes de convertirlo, así una
+# cantidad como `1e1000000` nunca llega a `Decimal` (evaluar ese exponente consume segundos de CPU).
+_RE_CANTIDAD = re.compile(r"(?:\d{1,4}(?:[.,]\d{1,4})?|[.,]\d{1,4})")
 
 _DELIMITADORES = [",", ";", "\t", "|"]
 
@@ -72,16 +77,21 @@ def limpiar_ean(valor: str) -> str | None:
 
 
 def parsear_cantidad(valor: str) -> Decimal | None:
-    """Vacío -> None (queda el default 1). Acepta `2`, `1.5`, `1,5`. Lanza ValueError si no sirve."""
+    """Vacío -> None (queda el default 1). Acepta `2`, `1.5`, `1,5`, con 0 < cantidad <= 9999.
+
+    Lanza ValueError si no sirve (notación científica, texto, negativos, 0, o pasa el tope).
+    """
     v = valor.strip().strip("'\"").strip()
     if not v:
         return None
+    if not _RE_CANTIDAD.fullmatch(v):
+        raise ValueError(v[:30])
     try:
         cantidad = Decimal(v.replace(",", "."))
-    except InvalidOperation as exc:
-        raise ValueError(v) from exc
-    if not cantidad.is_finite() or cantidad <= 0:
-        raise ValueError(v)
+    except InvalidOperation as exc:  # no debería pasar tras el regex
+        raise ValueError(v[:30]) from exc
+    if cantidad <= 0 or cantidad > CANTIDAD_MAX:
+        raise ValueError(v[:30])
     return cantidad
 
 
@@ -138,7 +148,7 @@ def parsear_csv(contenido: bytes, *, max_items: int = MAX_ITEMS) -> list[ItemEnt
                 cantidad = parsear_cantidad(celda(fila, "cantidad")) or Decimal(1)
             except ValueError as exc:
                 raise CsvError(
-                    f"Línea {nro_linea}: cantidad inválida ({exc.args[0]!r}); tiene que ser un número mayor a 0."
+                    f"Línea {nro_linea}: cantidad inválida ({exc.args[0]!r}); tiene que ser un número mayor a 0 y hasta {CANTIDAD_MAX}."
                 ) from exc
             items.append(ItemEntrada(ean=ean, q=descripcion, cantidad=cantidad))
             if len(items) > max_items:

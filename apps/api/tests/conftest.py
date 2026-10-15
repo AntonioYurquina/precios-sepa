@@ -16,7 +16,7 @@ os.environ["SEPA_PROVINCIA"] = "salta"
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 # Nunca arrancar la programación diaria ni el ETL real durante los tests (bajaría cientos de MB).
 os.environ["ACTUALIZACION_AUTOMATICA"] = "false"
-os.environ.pop("ADMIN_TOKEN", None)
+os.environ["ADMIN_TOKEN"] = ""  # vacío = deshabilitado (y evita que lo cargue el .env real)
 
 import pytest  # noqa: E402
 import sqlalchemy as sa  # noqa: E402

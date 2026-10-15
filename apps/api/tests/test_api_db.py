@@ -194,7 +194,7 @@ def test_comparar_mejor_combinacion(client):
     assert mc["por_bandera"][1]["items"] == [{
         "ean": ean("leche_entera"), "descripcion": "LECHE ENTERA LA SERENISIMA SACHET 1 L", "cantidad": 1,
         "precio_usado": 1000.0, "subtotal": 1000.0, "sucursal_id": "10-1-001", "es_promo": True,
-        "promo_desc": "2da unidad 50%", "promo_hasta": None,
+        "promo_desc": "Precio Mi Carrefour", "promo_hasta": None,
     }]
 
 
@@ -444,13 +444,16 @@ def test_comparar_mejor_combinacion_con_promo(client, hoy):
 
 def test_precios_del_producto_con_vencimiento_de_promos(client, hoy):
     filas = {f["sucursal"]["id"]: f for f in client.get(f"/productos/{ean('pepsi')}/precios").json()}
+    # mejor_precio es el de UNA unidad: la promo de Topsy exige llevar 2, así que no cuenta (pero se muestra)
     assert [f["sucursal"]["id"] for f in client.get(f"/productos/{ean('pepsi')}/precios").json()] == [
-        "40-1-001", "10-1-001", "20-1-001", "30-1-001", "50-1-001",
+        "10-1-001", "20-1-001", "40-1-001", "30-1-001", "50-1-001",
     ]
     topsy = filas["40-1-001"]
+    assert topsy["mejor_precio"] == 3000.0 and topsy["es_promo"] is False
     assert topsy["promo1_hasta"] == "2026-10-18" and topsy["promo1_desc"] == PROMO_TOPSY and topsy["precio_promo1"] == 2400.0
     assert topsy["promo2_hasta"] is None and topsy["precio_promo2"] is None
     assert filas["10-1-001"]["promo1_hasta"] is None and filas["10-1-001"]["precio_promo1"] == 2500.0  # sin fecha legible
+    assert filas["10-1-001"]["mejor_precio"] == 2500.0 and filas["10-1-001"]["es_promo"] is True
     assert filas["20-1-001"]["promo1_hasta"] == "2026-10-20"
     # La promo vencida se trata como si no existiera: ni precio, ni leyenda, ni vencimiento.
     almacen = filas["50-1-001"]
@@ -463,11 +466,103 @@ def test_precios_del_producto_los_productos_sin_promo_traen_hasta_null(client, h
     assert "promo1_hasta" in f and "promo2_hasta" in f and f["promo2_hasta"] is None and f["promo1_hasta"] is None
 
 
-def test_buscar_mejor_precio_ignora_promos_vencidas(client, hoy):
+def test_buscar_mejor_precio_ignora_promos_vencidas_y_las_que_piden_mas_unidades(client, hoy):
+    # Almacén tiene una promo de 2000 VENCIDA y Topsy una de 2400 que exige llevar 2: ninguna cuenta para 1 unidad.
+    mp = client.get("/productos", params={"q": "pepsi"}).json()[0]["mejor_precio"]
+    assert mp == {"precio": 2500.0, "bandera": "Hipermercado Carrefour", "sucursal_id": "10-1-001", "es_promo": True}
+
+
+# --- Promos con condición de cantidad y límites de cantidad --------------------------------------------
+YOGUR = ean("yogur")
+
+
+def comparar_yogur(client, cantidad, **extra):
+    return por_sucursal(client.post("/listas/comparar", json={
+        "items": [{"ean": YOGUR, "cantidad": cantidad}], "localidad": "Salta", **extra,
+    }).json())
+
+
+def test_promo_llevando_2_no_se_aplica_comprando_1(client, hoy):
+    s = comparar_yogur(client, 1)
+    topsy = s["40-1-001"]["detalle"][0]
+    assert (topsy["precio_usado"], topsy["es_promo"], topsy["promo_desc"], topsy["promo_hasta"]) == (1000.0, False, None, None)
+    assert s["30-1-001"]["detalle"][0]["precio_usado"] == 900.0 and s["30-1-001"]["detalle"][0]["es_promo"] is False  # 3X2 pide 3
+    assert s["20-1-001"]["detalle"][0]["precio_usado"] == 950.0                                     # la de 1800 unidades se ignora
+
+
+def test_promo_llevando_2_se_aplica_comprando_2_y_explica_la_condicion(client, hoy):
+    d = client.post("/listas/comparar", json={"items": [{"ean": YOGUR, "cantidad": 2}], "localidad": "Salta"}).json()
+    s = por_sucursal(d)
+    topsy = s["40-1-001"]["detalle"][0]
+    assert topsy["precio_usado"] == 600.0 and topsy["subtotal"] == 1200.0 and topsy["es_promo"] is True
+    assert topsy["promo_desc"].startswith("Llevando 2 unidades") and topsy["promo_hasta"] == "2026-10-18"
+    assert d["recomendacion"]["sucursal_id"] == "40-1-001"
+    assert d["mejor_combinacion"]["por_bandera"][0]["items"][0]["promo_desc"].startswith("Llevando 2 unidades")
+
+
+def test_promo_por_cantidad_con_unidades_que_sobran_va_en_parte_a_lista(client, hoy):
+    s = comparar_yogur(client, 3)
+    topsy = s["40-1-001"]["detalle"][0]
+    assert topsy["subtotal"] == 2200.0                      # 2 x 600 + 1 x 1000
+    assert topsy["precio_usado"] == 733.33 and topsy["es_promo"] is True
+    assert "la promo cubre 2 de las 3 unidades" in topsy["promo_desc"]
+    vea = s["30-1-001"]["detalle"][0]                       # 3X2 con 3 unidades: las 3 a 650
+    assert vea["subtotal"] == 1950.0 and vea["es_promo"] is True and "3X2" in vea["promo_desc"]
+    assert s["20-1-001"]["detalle"][0]["subtotal"] == 2850.0  # sin promo: la de 1800 unidades no existe
+    assert list(s)[0] == "30-1-001"                         # la más barata para 3 unidades
+
+
+def test_la_condicion_vencida_gana_la_vigencia(client, hoy):
     from datetime import date
 
-    mp = client.get("/productos", params={"q": "pepsi"}).json()[0]["mejor_precio"]
-    assert mp == {"precio": 2400.0, "bandera": "Topsy", "sucursal_id": "40-1-001", "es_promo": True}
-    hoy(date(2026, 10, 19))  # vence la de Topsy: queda la de Carrefour (sin fecha)
-    mp = client.get("/productos", params={"q": "pepsi"}).json()[0]["mejor_precio"]
-    assert mp["precio"] == 2500.0 and mp["sucursal_id"] == "10-1-001"
+    hoy(date(2026, 10, 19))  # la de Topsy venció el 18/10
+    assert comparar_yogur(client, 2)["40-1-001"]["detalle"][0]["precio_usado"] == 1000.0
+
+
+def test_promo_con_condicion_absurda_se_ignora_con_cualquier_cantidad(client, hoy):
+    libertad = comparar_yogur(client, 2000)["20-1-001"]["detalle"][0]
+    assert libertad["precio_usado"] == 950.0 and libertad["es_promo"] is False
+
+
+def test_incluir_promos_false_ignora_las_condiciones_y_usa_lista(client, hoy):
+    s = comparar_yogur(client, 2, incluir_promos=False)
+    assert s["40-1-001"]["detalle"][0]["precio_usado"] == 1000.0
+
+
+def test_productos_mejor_precio_es_el_de_una_unidad(client, hoy):
+    mp = client.get("/productos", params={"q": "yogur ilolay"}).json()[0]["mejor_precio"]
+    assert mp == {"precio": 900.0, "bandera": "Vea", "sucursal_id": "30-1-001", "es_promo": False}
+    filas = {f["sucursal"]["id"]: f for f in client.get(f"/productos/{YOGUR}/precios").json()}
+    assert filas["40-1-001"]["mejor_precio"] == 1000.0 and filas["40-1-001"]["precio_promo1"] == 600.0  # se muestra la condición
+    assert filas["20-1-001"]["precio_promo1"] is None  # la absurda no se muestra
+
+
+@pytest.mark.parametrize("cantidad", [1e22, 1e30, 1e300, 10000, 9999.01, -1, 0, "1e1000000", "abc"])
+def test_cantidad_fuera_de_rango_en_json_da_422_y_no_500(client, cantidad):
+    r = client.post("/listas/comparar", json={"items": [{"q": "leche", "cantidad": cantidad}]})
+    assert r.status_code == 422, r.text
+
+
+def test_cantidad_en_el_limite_en_json_anda(client, hoy):
+    r = client.post("/listas/comparar", json={"items": [{"ean": ean("azucar"), "cantidad": 9999}], "localidad": "Salta"})
+    assert r.status_code == 200
+    assert r.json()["resueltos"][0]["cantidad"] == 9999
+    assert r.json()["por_sucursal"][0]["total"] > 0
+
+
+def test_json_con_exponente_gigante_literal_se_rechaza_rapido(client):
+    import time
+
+    t0 = time.perf_counter()
+    r = client.post("/listas/comparar", content=b'{"items":[{"q":"leche","cantidad":1e1000000}]}', headers={"content-type": "application/json"})
+    assert r.status_code == 422 and time.perf_counter() - t0 < 2
+
+
+def test_csv_con_cantidad_gigante_da_422_sin_consumir_cpu(client):
+    import time
+
+    for cantidad in ("1e1000000", "10000", "9e999999999"):
+        t0 = time.perf_counter()
+        r = client.post("/listas/comparar", files={"archivo": ("l.csv", f"ean,descripcion,cantidad\n,leche,{cantidad}\n".encode(), "text/csv")})
+        assert r.status_code == 422 and "cantidad inválida" in r.json()["detail"], r.text
+        assert time.perf_counter() - t0 < 2

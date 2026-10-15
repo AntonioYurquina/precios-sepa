@@ -2,7 +2,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from app.csv_lista import MAX_ITEMS, CsvError, detectar_delimitador, limpiar_ean, parsear_cantidad, parsear_csv
+from app.csv_lista import CANTIDAD_MAX, MAX_ITEMS, CsvError, detectar_delimitador, limpiar_ean, parsear_cantidad, parsear_csv
 
 
 def filas(contenido, **kw):
@@ -99,3 +99,26 @@ def test_helpers():
     assert limpiar_ean(" '7790 7420-00002 ") == "77907420000" + "02"
     assert limpiar_ean("   ") is None
     assert parsear_cantidad("") is None and parsear_cantidad("2,5") == D("2.5")
+
+
+@pytest.mark.parametrize("malo", ["1e1000000", "1E5", "1e-3", "10000", "9999,9999", "99999999999", "1,5,5", "0,0", "0.00001", "-1", "+2", "2 unidades", "0x10"])
+def test_cantidad_fuera_de_rango_o_con_formato_raro_se_rechaza(malo):
+    with pytest.raises(CsvError, match="cantidad inválida"):
+        parsear_csv(f"ean,descripcion,cantidad\n1,A,\"{malo}\"\n".encode())
+
+
+def test_cantidad_con_exponente_gigante_se_rechaza_sin_evaluarlo():
+    import time
+
+    t0 = time.perf_counter()
+    for cantidad in ("1e1000000", "9e999999999", "1" + "0" * 400):
+        with pytest.raises(CsvError):
+            parsear_csv(f"ean,descripcion,cantidad\n1,A,{cantidad}\n".encode())
+    assert time.perf_counter() - t0 < 0.5
+
+
+def test_cantidad_en_el_limite():
+    assert CANTIDAD_MAX == 9999
+    assert filas(f"ean,descripcion,cantidad\n1,A,{CANTIDAD_MAX}\n2,B,\"0,5\"\n3,C,.25\n") == [
+        ("1", "A", D(9999)), ("2", "B", D("0.5")), ("3", "C", D("0.25")),
+    ]

@@ -10,10 +10,13 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation
 from typing import Any
 
 CENTAVO = Decimal("0.01")
+# Contexto propio con precisión de sobra: `quantize` con el contexto por defecto (28 dígitos) lanza
+# InvalidOperation si el número es muy grande; el comparador no tiene que depender de eso.
+_CTX = Context(prec=60)
 
 
 # --------------------------------------------------------------------------------------
@@ -56,12 +59,17 @@ def a_decimal(valor: Any) -> Decimal:
 
 
 def dinero(valor: Decimal) -> float:
-    """Decimal -> float redondeado a 2 decimales (half up)."""
-    return float(valor.quantize(CENTAVO, rounding=ROUND_HALF_UP))
+    """Decimal -> float redondeado a 2 decimales (half up). Nunca lanza `InvalidOperation`."""
+    try:
+        return float(valor.quantize(CENTAVO, rounding=ROUND_HALF_UP, context=_CTX))
+    except InvalidOperation:
+        return float(valor)
 
 
 def cantidad_json(valor: Decimal) -> int | float:
     """2 -> 2 (entero) y 1.5 -> 1.5, para que el JSON no muestre `2.0`."""
+    if not valor.is_finite() or valor.adjusted() > 15:  # nada de evaluar exponentes gigantes
+        return float(valor)
     if valor == valor.to_integral_value():
         return int(valor)
     return float(valor)

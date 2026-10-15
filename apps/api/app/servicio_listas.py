@@ -32,7 +32,13 @@ def comparar_lista(
 
     if resolucion.resueltos:
         ofertas, sucursales = consultas.ofertas_de_lista(
-            session, [i.ean for i in resolucion.resueltos], fecha_efectiva, localidad, hoy, incluir_promos
+            session,
+            [i.ean for i in resolucion.resueltos],
+            fecha_efectiva,
+            localidad,
+            hoy,
+            incluir_promos,
+            cantidades={i.ean: i.cantidad for i in resolucion.resueltos},
         )
         calculo = comparar(resolucion.resueltos, ofertas, sucursales)
     else:

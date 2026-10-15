@@ -80,6 +80,7 @@ _PRODUCTOS = {
     "ddl": ("779022000001", "DULCE DE LECHE CLASICO LA SERENISIMA 400 G", "La Serenisima", "400.0 GRM"),
     "sin_precio": ("779023000001", "TE VERDE LA VIRGINIA 25 SAQUITOS", "La Virginia", "25.0 UNI"),
     "pepsi": ("779024000001", "GASEOSA PEPSI COLA 2.25 L", "Pepsi", "2.25 LTR"),
+    "yogur": ("779025000001", "YOGUR FIRME FRUTILLA ILOLAY 125 G", "Ilolay", "125.0 GRM"),
 }
 
 PRODUCTOS: dict[str, tuple[str, str, str, str]] = {
@@ -99,7 +100,7 @@ PRECIOS = [
     # Carrefour hiper: tiene casi todo, promo en leche y yerba.
     ("10-1-001", "merm_ciruela", "1500.00", None, None, None, None),
     ("10-1-001", "merm_durazno", "1450.00", None, None, None, None),
-    ("10-1-001", "leche_entera", "1200.00", "1000.00", "2da unidad 50%", None, None),
+    ("10-1-001", "leche_entera", "1200.00", "1000.00", "Precio Mi Carrefour", None, None),
     ("10-1-001", "yerba_taragui", "5200.00", "4800.00", "Promo Mi Carrefour", "4700.00", "Mi Carrefour + tarjeta"),
     ("10-1-001", "azucar", "1100.00", None, None, None, None),
     ("10-1-001", "arroz", "1300.00", None, None, None, None),
@@ -125,7 +126,7 @@ PRECIOS = [
     ("20-1-001", "ddl", "2900.00", None, None, None, None),
     ("20-1-001", "leche_desc", "1220.00", None, None, None, None),
     # Vea Norte: promo fuerte en coca y azúcar, lista nula en un producto (solo promo).
-    ("30-1-001", "merm_ciruela", "1520.00", "1399.00", "Llevando 2", None, None),
+    ("30-1-001", "merm_ciruela", "1520.00", "1399.00", "Promo Vea Club", None, None),
     ("30-1-001", "merm_frutilla", "1700.00", None, None, None, None),
     ("30-1-001", "leche_entera", "1180.00", None, None, None, None),
     ("30-1-001", "yerba_playadito", "3100.00", None, None, None, None),
@@ -147,6 +148,10 @@ PRECIOS = [
     ("30-1-001", "pepsi", "3100.00", None, None, None, None),
     ("40-1-001", "pepsi", "3000.00", "2400.00", "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026", None, None),
     ("50-1-001", "pepsi", "3200.00", "2000.00", "20% con cualquier medio de pago. Hasta el 10/10/2026", None, None),  # vencida
+    # Yogur: promos con condición de cantidad (el precio de la promo es por unidad y exige llevar N).
+    ("40-1-001", "yogur", "1000.00", "600.00", "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026 - Stock: Hasta agotar stock.", None, None),
+    ("20-1-001", "yogur", "950.00", "100.00", "Llevando 1800 unidades - Vigencia: Desde el 01/10/2026 Hasta el 21/10/2026", None, None),  # absurda
+    ("30-1-001", "yogur", "900.00", None, None, "650.00", "33% de descuento. 3X2 YOGUR - Vigencia: Desde el 15/10/2026 hasta el 14/11/2026"),
     # Jujuy: tiene la leche a precio ridículo, pero no debe aparecer nunca.
     ("30-1-099", "leche_entera", "500.00", None, None, None, None),
 ]

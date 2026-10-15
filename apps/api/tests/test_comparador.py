@@ -192,3 +192,22 @@ def test_promo_desc_y_hasta_viajan_al_detalle_y_a_la_combinacion_solo_si_es_prom
     # en el detalle de la otra sucursal ningún ítem es promo
     det2 = r["por_sucursal"][1]["detalle"]
     assert all(d["promo_desc"] is None and d["promo_hasta"] is None for d in det2)
+
+
+def test_dinero_y_cantidad_json_nunca_lanzan_con_numeros_enormes():
+    import time
+
+    t0 = time.perf_counter()
+    assert dinero(D("1E+40")) == 1e40                # quantize con el contexto por defecto lanzaría InvalidOperation
+    assert dinero(D("12345678901234567890123456789.005")) > 1e28
+    assert cantidad_json(D("1E+1000000")) == float("inf")   # sin evaluar el exponente
+    assert cantidad_json(D("NaN")) != cantidad_json(D("NaN"))  # NaN -> float nan, sin excepción
+    assert cantidad_json(D("1E-300")) == 1e-300
+    assert time.perf_counter() - t0 < 0.5
+
+
+def test_comparar_con_cantidades_gigantes_no_lanza():
+    sucs = {"s1": suc("s1", "A")}
+    r = comparar([item("a", "1E+30")], [of("a", "s1", "12345678.99")], sucs)
+    assert r["por_sucursal"][0]["total"] > 1e30
+    assert r["mejor_combinacion"]["total"] > 1e30
