@@ -1,25 +1,41 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------------
-   Tokens de color. Claro por defecto; oscuro según prefers-color-scheme.
-   Los pares texto/fondo están elegidos para contraste AA.
+   Sistema visual de PreciosYa
+
+   - Color: tokens semánticos (claro por defecto, oscuro según prefers-color-scheme).
+     Los pares texto/fondo están elegidos para contraste AA en ambos modos.
+   - Tipografía: escala corta (display · título · sección · cuerpo · detalle · kicker).
+   - Forma: radios 12 px (controles) y 16 px (tarjetas); sombras suaves y una sola «elevada».
+   - Movimiento: transiciones de 150–220 ms; todo se apaga con prefers-reduced-motion.
    --------------------------------------------------------------------------- */
 :root {
   color-scheme: light dark;
 
-  --bg: #f4f6f5;
+  /* Superficies y texto */
+  --bg: #f2f5f3;
   --surface: #ffffff;
-  --surface-2: #eef2f0;
-  --line: #d9e0dc;
-  --fg: #14211c;
-  --muted: #4d5d56;
+  --surface-2: #ecf1ee;
+  --surface-3: #e0e8e4;
+  --line: #d5ded9;
+  --line-strong: #b3c1b9;
+  --fg: #0f1b16;
+  --muted: #485851;
 
+  /* Marca */
   --brand: #0b7a55;
   --brand-hover: #09664a;
   --brand-fg: #ffffff;
-  --brand-soft: #def3ea;
+  --brand-soft: #dcf2e8;
   --brand-soft-fg: #075a3f;
 
+  /* Tarjeta ganadora / héroes */
+  --hero-from: #0d8259;
+  --hero-to: #064f38;
+  --hero-fg: #ffffff;
+  --hero-muted: #d3f0e4;
+
+  /* Promos, avisos y errores */
   --promo-soft: #fdf0cf;
   --promo-fg: #7a4a00;
 
@@ -32,23 +48,37 @@
   --warn-fg: #6b4400;
 
   --ring: #0b7a55;
-  --shadow: 0 1px 2px rgb(16 33 27 / 0.06), 0 2px 8px rgb(16 33 27 / 0.05);
+
+  /* Elevación */
+  --shadow: 0 1px 2px rgb(15 27 22 / 0.06), 0 2px 8px rgb(15 27 22 / 0.05);
+  --shadow-pop: 0 8px 28px rgb(15 27 22 / 0.18), 0 2px 6px rgb(15 27 22 / 0.1);
+  --shadow-bar: 0 -4px 18px rgb(15 27 22 / 0.1);
+
+  /* Alto de la barra de pestañas inferior (móvil). Las barras fijas de cada pantalla se apoyan encima. */
+  --tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1512;
-    --surface: #16201a;
-    --surface-2: #1d2a22;
-    --line: #2b3b32;
-    --fg: #e8f0ec;
+    --bg: #0b110e;
+    --surface: #141d18;
+    --surface-2: #1b2720;
+    --surface-3: #25342b;
+    --line: #2a3a31;
+    --line-strong: #435a4d;
+    --fg: #e9f1ed;
     --muted: #a3b5ab;
 
     --brand: #3ccf98;
     --brand-hover: #5ddcae;
     --brand-fg: #04281b;
-    --brand-soft: #123a2b;
+    --brand-soft: #12392a;
     --brand-soft-fg: #86eec4;
+
+    --hero-from: #14503b;
+    --hero-to: #0c3427;
+    --hero-fg: #effaf5;
+    --hero-muted: #b4dccb;
 
     --promo-soft: #3a2c0a;
     --promo-fg: #fbc65a;
@@ -62,7 +92,9 @@
     --warn-fg: #f6d58a;
 
     --ring: #3ccf98;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-pop: 0 10px 30px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
+    --shadow-bar: 0 -4px 18px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -70,7 +102,9 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-brand: var(--brand);
@@ -78,6 +112,10 @@
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
   --color-brand-soft-fg: var(--brand-soft-fg);
+  --color-hero-from: var(--hero-from);
+  --color-hero-to: var(--hero-to);
+  --color-hero-fg: var(--hero-fg);
+  --color-hero-muted: var(--hero-muted);
   --color-promo-soft: var(--promo-soft);
   --color-promo-fg: var(--promo-fg);
   --color-danger: var(--danger);
@@ -87,14 +125,54 @@
   --color-warn-line: var(--warn-line);
   --color-warn-fg: var(--warn-fg);
   --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-bar: var(--shadow-bar);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, "Noto Sans", sans-serif;
+}
+
+@theme {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-up: fade-up 0.22s var(--ease-out-soft) both;
+  --animate-pop-in: pop-in 0.18s var(--ease-out-soft) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 4.5rem;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -147,6 +225,83 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Escala tipográfica (clases semánticas: usarlas en vez de repetir tamaños)
+   --------------------------------------------------------------------------- */
+@layer components {
+  .t-display {
+    font-size: 2.25rem;
+    line-height: 1.05;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .t-title {
+    font-size: 1.625rem;
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .t-section {
+    font-size: 1.125rem;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .t-kicker {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  @media (min-width: 1024px) {
+    .t-display {
+      font-size: 3rem;
+    }
+    .t-title {
+      font-size: 2rem;
+    }
+  }
+
+  /* Barra fija de acción pegada arriba de la barra de pestañas (solo móvil/tablet). */
+  .barra-fija {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--tabbar-h);
+    z-index: 30;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow-bar);
+  }
+  @media (min-width: 1024px) {
+    .barra-fija {
+      position: static;
+      background: transparent;
+      box-shadow: none;
+      border-top: 0;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+
+  /* Esqueleto de carga (en vez de spinners). */
+  .skeleton {
+    background-color: var(--surface-2);
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--surface-3) 85%, transparent) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: shimmer 1.4s ease-in-out infinite;
   }
 }
 

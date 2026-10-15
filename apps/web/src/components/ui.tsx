@@ -1,6 +1,9 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { IconoAlerta, IconoExterno, IconoReintentar } from './icons';
 
+/** Ancho de contenido: 640 px en móvil/tablet y hasta 1120 px en escritorio. */
+export const CONTENEDOR = 'mx-auto w-full max-w-[640px] px-4 sm:px-6 lg:max-w-[1120px]';
+
 export function cx(...clases: (string | false | null | undefined)[]): string {
   return clases.filter(Boolean).join(' ');
 }
@@ -135,12 +138,24 @@ export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
   );
 }
 
-/** Bloque de esqueleto para listas mientras llegan los datos. */
-export function Esqueletos({ cantidad = 4 }: { cantidad?: number }) {
+/** Bloque gris con brillo para marcar el lugar de lo que está cargando (sin saltos de layout). */
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden="true" className={cx('skeleton rounded-lg', className)} />;
+}
+
+/** Lista de tarjetas-esqueleto mientras llegan los datos. */
+export function Esqueletos({ cantidad = 4, className }: { cantidad?: number; className?: string }) {
   return (
-    <div role="status" aria-label="Cargando resultados" className="space-y-3">
+    <div role="status" aria-label="Cargando resultados" className={cx('grid gap-3', className)}>
       {Array.from({ length: cantidad }, (_, i) => (
-        <div key={i} className="h-[4.5rem] animate-pulse rounded-2xl border border-line bg-surface-2" />
+        <div key={i} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card">
+          <Skeleton className="size-10 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+          <Skeleton className="h-6 w-16" />
+        </div>
       ))}
     </div>
   );
@@ -195,7 +210,7 @@ export function EstadoVacio({
 export function Titulo({ children, subtitulo }: { children: ReactNode; subtitulo?: ReactNode }) {
   return (
     <div className="mb-4">
-      <h1 className="text-2xl font-bold tracking-tight">{children}</h1>
+      <h1 className="t-title">{children}</h1>
       {subtitulo && <p className="mt-1 text-muted">{subtitulo}</p>}
     </div>
   );

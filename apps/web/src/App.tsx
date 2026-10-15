@@ -1,38 +1,46 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { lazy, useEffect } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
-import { clasesBoton } from './components/ui';
 import { ListaProvider } from './context/ListaContext';
-import { useTitulo } from './hooks/useTitulo';
 import { Buscar } from './pages/Buscar';
-import { MiLista } from './pages/MiLista';
-import { Producto } from './pages/Producto';
+import { NoEncontrada } from './pages/NoEncontrada';
 
-function NoEncontrada() {
-  useTitulo('Página no encontrada');
-  return (
-    <div className="py-10 text-center">
-      <h1 className="text-2xl font-bold">No encontramos esa página</h1>
-      <p className="mt-2 text-muted">Puede que el enlace esté roto o que ya no exista.</p>
-      <Link to="/" className={clasesBoton('primario', 'md', 'mt-5')}>
-        Volver a buscar
-      </Link>
-    </div>
-  );
+// Cada pantalla (salvo la portada) se carga bajo demanda: la administración, por ejemplo, no pesa al abrir la app.
+const cargarProducto = () => import('./pages/Producto').then((m) => ({ default: m.Producto }));
+const cargarMiLista = () => import('./pages/MiLista').then((m) => ({ default: m.MiLista }));
+const Producto = lazy(cargarProducto);
+const MiLista = lazy(cargarMiLista);
+
+/** Con el navegador ocioso, baja las pantallas que casi seguro se van a usar para que abran al instante. */
+function usePrecargarPantallas() {
+  useEffect(() => {
+    const precargar = () => {
+      void cargarProducto();
+      void cargarMiLista();
+    };
+    const id = window.setTimeout(precargar, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
 }
 
 export default function App() {
+  usePrecargarPantallas();
+
   return (
-    <BrowserRouter>
-      <ListaProvider>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<Buscar />} />
-            <Route path="producto/:ean" element={<Producto />} />
-            <Route path="lista" element={<MiLista />} />
-            <Route path="*" element={<NoEncontrada />} />
-          </Route>
-        </Routes>
-      </ListaProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <ListaProvider>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<Buscar />} />
+              <Route path="producto/:ean" element={<Producto />} />
+              <Route path="lista" element={<MiLista />} />
+              <Route path="*" element={<NoEncontrada />} />
+            </Route>
+          </Routes>
+        </ListaProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

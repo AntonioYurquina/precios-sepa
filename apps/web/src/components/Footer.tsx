@@ -1,15 +1,18 @@
+import { Link } from 'react-router-dom';
 import { api, formatFecha } from '../api';
 import { useFetch } from '../hooks/useFetch';
+import { CONTENEDOR, cx } from './ui';
 
-/** Pie de página: atribución CC BY 4.0 + fecha de los datos (si la API responde). */
+/** Pie de página: atribución CC BY 4.0 + fecha de los datos (si la API responde) + acceso discreto a Administración. */
 export function Footer() {
   // Si /health falla, simplemente no mostramos la fecha: el resto de la página sigue andando.
   const { data } = useFetch((signal) => api.health({ signal }), []);
   const fecha = formatFecha(data?.ultima_fecha);
 
   return (
-    <footer className="border-t border-line bg-surface">
-      <div className="mx-auto max-w-[640px] space-y-1 px-4 py-5 text-xs leading-relaxed text-muted">
+    // En móvil dejamos lugar para la barra de pestañas inferior.
+    <footer className="border-t border-line bg-surface pb-[var(--tabbar-h)] lg:pb-0">
+      <div className={cx(CONTENEDOR, 'space-y-1 py-5 text-xs leading-relaxed text-muted')}>
         <p>
           Fuente: Precios Claros – Base SEPA, Secretaría de Comercio (
           <a
@@ -22,7 +25,12 @@ export function Footer() {
           </a>
           ), CC BY 4.0
         </p>
-        {fecha && <p>Datos al {fecha}</p>}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {fecha && <span>Datos al {fecha}</span>}
+          <Link to="/admin" className="underline underline-offset-2 opacity-80 hover:text-fg hover:opacity-100">
+            Administración
+          </Link>
+        </p>
       </div>
     </footer>
   );

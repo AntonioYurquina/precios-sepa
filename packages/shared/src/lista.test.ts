@@ -11,6 +11,8 @@ import {
   descripcionVisible,
   firmaRequest,
   fusionarItems,
+  indiceDeItem,
+  insertarItem,
   quitarItem,
   resolverAmbiguo,
   serializarLista,
@@ -197,5 +199,32 @@ describe('serialización', () => {
 
   it('acepta un array plano (formato viejo)', () => {
     expect(deserializarLista(JSON.stringify([leche]))).toEqual([leche]);
+  });
+});
+
+describe('deshacer: indiceDeItem / insertarItem', () => {
+  const pan: ItemLista = { ean: '5', descripcion: 'Pan', cantidad: 1 };
+
+  it('devuelve el ítem a su posición original', () => {
+    const lista = [leche, pan, yerba];
+    const clave = claveItem(pan);
+    const indice = indiceDeItem(lista, clave);
+    expect(indice).toBe(1);
+    const sinPan = quitarItem(lista, clave);
+    expect(sinPan).toEqual([leche, yerba]);
+    expect(insertarItem(sinPan, pan, indice)).toEqual(lista);
+  });
+
+  it('acota la posición a los límites de la lista', () => {
+    expect(insertarItem([leche], pan, 99)).toEqual([leche, pan]);
+    expect(insertarItem([leche], pan, -4)).toEqual([pan, leche]);
+  });
+
+  it('si ya hay un ítem igual, suma en vez de duplicar', () => {
+    expect(insertarItem([{ ...pan, cantidad: 2 }], pan, 0)).toEqual([{ ...pan, cantidad: 3 }]);
+  });
+
+  it('indiceDeItem devuelve -1 si no está', () => {
+    expect(indiceDeItem([leche], 'ean:999')).toBe(-1);
   });
 });

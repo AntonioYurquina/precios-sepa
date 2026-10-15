@@ -207,3 +207,47 @@ describe('normalizarComparacion', () => {
     });
   });
 });
+
+describe('endpoints de administración', () => {
+  const estadoMinimo = { en_curso: false, progreso: null, ultima: null, ultima_exitosa: null, historial: [] };
+
+  it('estadoAdmin manda el token como Bearer y nunca en la URL', async () => {
+    const { api, fetchMock } = clienteCon(json(estadoMinimo));
+    await api.estadoAdmin('secreto-123');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('http://api.test/admin/estado');
+    expect(url).not.toContain('secreto');
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer secreto-123');
+  });
+
+  it('actualizarAdmin hace POST con Bearer y acepta 202 con o sin cuerpo', async () => {
+    const con = clienteCon(json({ iniciada: true, origen: 'manual' }, 202));
+    expect(await con.api.actualizarAdmin('t')).toEqual({ iniciada: true, origen: 'manual' });
+    expect(con.fetchMock.mock.calls[0]![1]?.method).toBe('POST');
+    expect((con.fetchMock.mock.calls[0]![1]?.headers as Record<string, string>).Authorization).toBe('Bearer t');
+
+    const sin = clienteCon(new Response(null, { status: 202 }));
+    await expect(sin.api.actualizarAdmin('t')).resolves.toEqual({});
+  });
+
+  it('401, 409 y 503 llegan como ApiError con su estado y el detail del servidor', async () => {
+    for (const [status, detail] of [
+      [401, 'Token inválido'],
+      [409, 'Ya hay una actualización en curso'],
+      [503, 'Administración deshabilitada'],
+    ] as const) {
+      const { api } = clienteCon(json({ detail }, status));
+      const error = (await api.actualizarAdmin('t').catch((e: unknown) => e)) as ApiError;
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error.status).toBe(status);
+      expect(error.message).toBe(detail);
+    }
+  });
+
+  it('el health nuevo trae ultima_actualizacion', async () => {
+    const { api } = clienteCon(
+      json({ status: 'ok', ultima_fecha: '2026-10-15', provincia: 'salta', ultima_actualizacion: '2026-10-15T13:31:12-03:00' }),
+    );
+    expect((await api.health()).ultima_actualizacion).toBe('2026-10-15T13:31:12-03:00');
+  });
+});
