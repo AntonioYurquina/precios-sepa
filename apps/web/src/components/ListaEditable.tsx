@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
-import { claveItem, descripcionVisible, pluralizar } from '../api';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { claveItem, descripcionVisible, pluralizar, type ItemLista } from '../api';
 import { useLista } from '../context/ListaContext';
 import { CantidadStepper } from './CantidadStepper';
 import { IconoCarrito, IconoMas, IconoPapelera } from './icons';
@@ -47,8 +47,24 @@ function AgregarPorNombre() {
 
 /** Lista editable: cantidades, quitar, vaciar con confirmación y alta por nombre. */
 export function ListaEditable() {
-  const { items, quitar, setCantidad, vaciar } = useLista();
+  const { items, quitar, setCantidad, vaciar, reemplazarLista } = useLista();
   const [confirmando, setConfirmando] = useState(false);
+  const [quitado, setQuitado] = useState<{ item: ItemLista; indice: number } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const quitarConDeshacer = (item: ItemLista) => {
+    setQuitado({ item, indice: items.findIndex((i) => claveItem(i) === claveItem(item)) });
+    quitar(claveItem(item));
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setQuitado(null), 8000);
+  };
+  const deshacer = () => {
+    if (!quitado) return;
+    const i = Math.min(Math.max(quitado.indice, 0), items.length);
+    reemplazarLista([...items.slice(0, i), quitado.item, ...items.slice(i)]);
+    setQuitado(null);
+  };
 
   return (
     <Tarjeta className="overflow-hidden">
@@ -112,7 +128,7 @@ export function ListaEditable() {
                     onCambio={(n) => setCantidad(clave, n)}
                     etiqueta={`Cantidad de ${nombre}`}
                   />
-                  <Boton variante="fantasma" tamano="sm" onClick={() => quitar(clave)} aria-label={`Quitar ${nombre} de la lista`}>
+                  <Boton variante="fantasma" tamano="sm" onClick={() => quitarConDeshacer(item)} aria-label={`Quitar ${nombre} de la lista`}>
                     <IconoPapelera width={16} height={16} />
                     Quitar
                   </Boton>
@@ -124,6 +140,17 @@ export function ListaEditable() {
       )}
 
       <AgregarPorNombre />
+
+      <div role="status" aria-live="polite" className={quitado ? 'border-t border-line bg-surface-2 p-3' : 'sr-only'}>
+        {quitado && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 break-words">Quitamos «{descripcionVisible(quitado.item)}».</span>
+            <Boton variante="secundario" tamano="sm" onClick={deshacer}>
+              Deshacer
+            </Boton>
+          </div>
+        )}
+      </div>
     </Tarjeta>
   );
 }
