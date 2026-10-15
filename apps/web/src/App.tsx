@@ -11,6 +11,7 @@ const cargarProducto = () => import('./pages/Producto').then((m) => ({ default: 
 const cargarMiLista = () => import('./pages/MiLista').then((m) => ({ default: m.MiLista }));
 const Producto = lazy(cargarProducto);
 const MiLista = lazy(cargarMiLista);
+const Admin = lazy(() => import('./pages/Admin'));
 
 /** Con el navegador ocioso, baja las pantallas que casi seguro se van a usar para que abran al instante. */
 function usePrecargarPantallas() {
@@ -36,6 +37,7 @@ export default function App() {
               <Route index element={<Buscar />} />
               <Route path="producto/:ean" element={<Producto />} />
               <Route path="lista" element={<MiLista />} />
+              <Route path="admin" element={<Admin />} />
               <Route path="*" element={<NoEncontrada />} />
             </Route>
           </Routes>
