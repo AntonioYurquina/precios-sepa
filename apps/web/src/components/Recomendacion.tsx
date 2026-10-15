@@ -5,11 +5,14 @@ import {
   totalProductosSucursal,
   ubicacionSucursal,
   urlSegura,
+  type CompararResponse,
   type Recomendacion as RecomendacionApi,
   type ResultadoSucursal,
 } from '../api';
 import { AvisoPromos } from './AvisoPromos';
 import { IconoAlerta, IconoEtiqueta } from './icons';
+import { AvatarCadena } from './resultado/AvatarCadena';
+import { BotonCompartir, urlComoLlegar } from './resultado/AccionesResultado';
 import { EnlaceExterno, Insignia } from './ui';
 
 interface Props {
@@ -20,16 +23,19 @@ interface Props {
   faltantes: string[];
   /** La comparación incluyó promociones. */
   incluyePromos: boolean;
+  /** Respuesta completa, para armar el resumen a compartir. */
+  respuestaCompleta: CompararResponse;
 }
 
 /** Tarjeta principal: «Te conviene comprar en …». */
-export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incluyePromos }: Props) {
+export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incluyePromos, respuestaCompleta }: Props) {
   const { sucursal } = resultado;
   const ubicacion = ubicacionSucursal(sucursal);
   const url = urlSegura(sucursal.tienda_online_url);
   const ahorroMasCara = ahorroSignificativo(recomendacion?.ahorro_vs_mas_cara);
   const ahorroSegunda = ahorroSignificativo(recomendacion?.ahorro_vs_segunda);
   const total = totalProductosSucursal(resultado);
+  const mapa = urlComoLlegar(sucursal.lat, sucursal.lng);
 
   return (
     <section
@@ -37,16 +43,21 @@ export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incl
       className="rounded-2xl border-2 border-brand bg-brand-soft p-5 text-brand-soft-fg shadow-card"
     >
       <p className="text-sm font-semibold uppercase tracking-wide">Te conviene comprar en</p>
-      <h2 id="titulo-recomendacion" className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-fg">
-        {sucursal.bandera}
-      </h2>
-      {(ubicacion || sucursal.nombre) && (
-        <p className="mt-0.5 text-fg">
-          {[sucursal.nombre && sucursal.nombre !== sucursal.bandera ? sucursal.nombre : null, ubicacion]
-            .filter(Boolean)
-            .join(' — ')}
-        </p>
-      )}
+      <div className="mt-2 flex items-center gap-3">
+        <AvatarCadena bandera={sucursal.bandera} className="size-14 text-2xl" />
+        <div className="min-w-0">
+          <h2 id="titulo-recomendacion" className="text-3xl font-extrabold leading-tight tracking-tight text-fg">
+            {sucursal.bandera}
+          </h2>
+          {(ubicacion || sucursal.nombre) && (
+            <p className="text-fg">
+              {[sucursal.nombre && sucursal.nombre !== sucursal.bandera ? sucursal.nombre : null, ubicacion]
+                .filter(Boolean)
+                .join(' — ')}
+            </p>
+          )}
+        </div>
+      </div>
 
       <dl className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
@@ -93,7 +104,7 @@ export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incl
         </p>
       )}
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {url ? (
           <EnlaceExterno href={url} tamano="lg" className="w-full sm:w-auto">
             Ir a la tienda online
@@ -101,7 +112,16 @@ export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incl
         ) : (
           <p className="text-sm text-fg">Esta cadena no tiene tienda online cargada en nuestros datos.</p>
         )}
+        {mapa && (
+          <EnlaceExterno href={mapa} variante="secundario" tamano="lg" className="w-full sm:w-auto">
+            Cómo llegar
+          </EnlaceExterno>
+        )}
+        <BotonCompartir respuesta={respuestaCompleta} />
       </div>
+      <p className="mt-3 text-xs text-fg/80">
+        Precios de góndola informados a SEPA: la tienda online puede mostrar otros. Confirmá el total antes de comprar.
+      </p>
     </section>
   );
 }

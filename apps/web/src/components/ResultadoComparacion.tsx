@@ -16,6 +16,7 @@ import { MejorCombinacion } from './MejorCombinacion';
 import { NoEncontrados } from './NoEncontrados';
 import { RankingSucursales } from './RankingSucursales';
 import { Recomendacion } from './Recomendacion';
+import { BarrasComparativas } from './resultado/BarrasComparativas';
 import { EstadoVacio } from './ui';
 
 interface Props {
@@ -51,7 +52,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
 
   return (
     <div className="space-y-6">
-      <h2 ref={refTitulo} tabIndex={-1} className="sr-only">
+      <h2 ref={refTitulo} tabIndex={-1} className="sr-only" id="titulo-resultado">
         Resultado de la comparación
       </h2>
 
@@ -72,6 +73,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
           fecha={respuesta.fecha}
           faltantes={faltantesDeRecomendada}
           incluyePromos={incluyePromos}
+          respuestaCompleta={respuesta}
         />
       ) : (
         !sinNada && (
@@ -86,12 +88,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
         </EstadoVacio>
       )}
 
-      {respuesta.por_sucursal.length > 0 && (
-        <p className="-mt-3 px-1 text-xs text-muted">
-          Los precios son los de góndola que cada cadena informa a SEPA; la tienda online puede mostrar otros. Confirmá
-          el total antes de comprar.
-        </p>
-      )}
+      {respuesta.por_sucursal.length > 1 && <BarrasComparativas ranking={respuesta.por_sucursal} />}
 
       {respuesta.por_sucursal.length > 0 && (
         <RankingSucursales

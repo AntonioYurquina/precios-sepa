@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import {
+  agruparPorCadena,
   formatCantidad,
   formatPrecio,
   totalProductosSucursal,
@@ -9,9 +10,8 @@ import {
 } from '../api';
 import { IconoChevron } from './icons';
 import { PromoDetalle } from './PromoDetalle';
+import { AvatarCadena } from './resultado/AvatarCadena';
 import { cx, EnlaceExterno, Insignia, Tarjeta } from './ui';
-
-const VISIBLES = 5;
 
 interface Props {
   ranking: ResultadoSucursal[];
@@ -20,12 +20,10 @@ interface Props {
 }
 
 function FilaSucursal({
-  posicion,
   resultado,
   recomendada,
   descripciones,
 }: {
-  posicion: number;
   resultado: ResultadoSucursal;
   recomendada: boolean;
   descripciones: Map<string, string>;
@@ -47,15 +45,7 @@ function FilaSucursal({
           onClick={() => setAbierta((v) => !v)}
           className="flex w-full items-center gap-3 p-3.5 text-left"
         >
-          <span
-            aria-hidden="true"
-            className={cx(
-              'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold',
-              recomendada ? 'bg-brand text-brand-fg' : 'bg-surface-2 text-muted',
-            )}
-          >
-            {posicion}
-          </span>
+          <AvatarCadena bandera={sucursal.bandera} />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-semibold">{sucursal.bandera}</span>
@@ -128,10 +118,9 @@ function FilaSucursal({
   );
 }
 
-/** Ranking de sucursales; cada una se expande al detalle por ítem. */
+/** Ranking agrupado por cadena: la mejor sucursal de cada una y, aparte, «ver las N sucursales». */
 export function RankingSucursales({ ranking, recomendadaId, descripciones }: Props) {
-  const [verTodas, setVerTodas] = useState(false);
-  const visibles = verTodas ? ranking : ranking.slice(0, VISIBLES);
+  const grupos = agruparPorCadena(ranking);
 
   return (
     <section aria-labelledby="titulo-ranking" className="space-y-3">
@@ -140,29 +129,66 @@ export function RankingSucursales({ ranking, recomendadaId, descripciones }: Pro
           Ranking de sucursales
         </h2>
         <p className="text-sm text-muted">
-          Primero las que tienen más productos de tu lista y, entre esas, las más baratas. Tocá una para ver el detalle.
+          Por cadena: primero las que tienen más productos de tu lista y, entre esas, las más baratas. Tocá una para ver
+          el detalle.
         </p>
       </div>
       <ol className="space-y-3">
-        {visibles.map((r, i) => (
-          <FilaSucursal
-            key={r.sucursal.id}
-            posicion={i + 1}
-            resultado={r}
-            recomendada={r.sucursal.id === recomendadaId}
-            descripciones={descripciones}
-          />
+        {grupos.map((g) => (
+          <GrupoCadenaRanking key={g.clave} grupo={g} recomendadaId={recomendadaId} descripciones={descripciones} />
         ))}
       </ol>
-      {ranking.length > VISIBLES && (
-        <button
-          type="button"
-          onClick={() => setVerTodas((v) => !v)}
-          className="w-full rounded-xl py-2 text-sm font-semibold text-brand-soft-fg underline underline-offset-2 hover:bg-brand-soft"
-        >
-          {verTodas ? 'Ver menos sucursales' : `Ver las ${ranking.length} sucursales`}
-        </button>
-      )}
     </section>
+  );
+}
+
+function GrupoCadenaRanking({
+  grupo,
+  recomendadaId,
+  descripciones,
+}: {
+  grupo: ReturnType<typeof agruparPorCadena>[number];
+  recomendadaId: string | null;
+  descripciones: Map<string, string>;
+}) {
+  const [verTodas, setVerTodas] = useState(false);
+  const idLista = useId();
+  const otras = grupo.sucursales.slice(1);
+
+  return (
+    <li className="space-y-2">
+      <ol className="space-y-2">
+        <FilaSucursal
+          resultado={grupo.mejor}
+          recomendada={grupo.mejor.sucursal.id === recomendadaId}
+          descripciones={descripciones}
+        />
+      </ol>
+      {otras.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={verTodas}
+            aria-controls={idLista}
+            onClick={() => setVerTodas((v) => !v)}
+            className="min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-brand-soft-fg underline underline-offset-2 hover:bg-brand-soft"
+          >
+            {verTodas ? 'Ver menos sucursales' : `Ver las ${grupo.sucursales.length} sucursales`}
+            <span className="sr-only"> de {grupo.nombre}</span>
+          </button>
+          <ol id={idLista} hidden={!verTodas} className="space-y-2 border-l-2 border-line pl-3">
+            {verTodas &&
+              otras.map((r) => (
+                <FilaSucursal
+                  key={r.sucursal.id}
+                  resultado={r}
+                  recomendada={r.sucursal.id === recomendadaId}
+                  descripciones={descripciones}
+                />
+              ))}
+          </ol>
+        </>
+      )}
+    </li>
   );
 }
