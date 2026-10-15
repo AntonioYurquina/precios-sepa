@@ -1,0 +1,43 @@
+# Contexto de build = raíz del repo (docker build -f apps/api/Dockerfile .).
+# La imagen de la API solo necesita apps/api y apps/etl (+ db/ por si hace falta el esquema).
+# Los patrones son relativos a la raíz del contexto.
+
+# Control de versiones y herramientas
+.git
+.gitignore
+.claude
+.github
+.vscode
+.idea
+**/.DS_Store
+
+# Secretos y datos locales (los ZIPs de SEPA pesan ~300 MB)
+.env*
+**/.env*
+data
+
+# Lo que la imagen de la API no usa
+apps/web
+packages
+docs
+scripts
+Makefile
+README.md
+docker-compose*.yml
+package.json
+package-lock.json
+apps/*/tests
+
+# Artefactos de build y cachés
+**/node_modules
+**/dist
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.vite
+**/*.tsbuildinfo
+**/*.egg-info
+**/build

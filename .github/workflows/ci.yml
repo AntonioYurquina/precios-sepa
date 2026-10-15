@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Mínimo privilegio: los jobs solo leen el repo.
+permissions:
+  contents: read
+
+# Una corrida nueva sobre el mismo ref cancela la anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  etl:
+    name: ETL (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sepa
+          POSTGRES_PASSWORD: sepa
+          POSTGRES_DB: sepa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sepa -d sepa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      # Los tests del ETL crean y borran su propia base temporal usando esta conexión.
+      DATABASE_URL: postgresql://sepa:sepa@localhost:5432/sepa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/etl/pyproject.toml
+      - name: Instalar el ETL
+        run: pip install -e "apps/etl[dev]"
+      - name: Tests (falla si alguno se saltea)
+        run: scripts/ci-pytest.sh apps/etl
+
+  api:
+    name: API (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sepa
+          POSTGRES_PASSWORD: sepa
+          POSTGRES_DB: sepa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sepa -d sepa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://sepa:sepa@localhost:5432/sepa_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            apps/etl/pyproject.toml
+            apps/api/pyproject.toml
+      # La API usa el ETL (programación diaria), así que se instala junto.
+      - name: Instalar ETL y API
+        run: pip install -e apps/etl -e "apps/api[dev]"
+      - name: Crear la base sepa_test
+        run: psql -h localhost -U sepa -d sepa -c "CREATE DATABASE sepa_test"
+        env:
+          PGPASSWORD: sepa
+      - name: Tests (falla si alguno se saltea)
+        run: scripts/ci-pytest.sh apps/api
+
+  web:
+    name: Web (shared, typecheck, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+      - name: Tests de packages/shared
+        run: npm test -w packages/shared
+      - name: Typecheck de packages/shared
+        run: npm run typecheck -w packages/shared
+      - name: Typecheck de apps/web
+        run: npm run typecheck -w apps/web
+      - name: Build de apps/web
+        run: npm run build -w apps/web
+
+  docker:
+    name: Imagen de la API (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar docker-compose.yml
+        run: docker compose config -q
+      # Contexto en la raíz: la imagen copia apps/etl y apps/api. Solo build, no se publica nada.
+      - name: Construir la imagen de la API
+        run: docker build -f apps/api/Dockerfile -t preciosya-api:ci .
+      # Humo: el volumen sepa-data se monta en /data y el proceso corre sin root, así que /data tiene que ser escribible.
+      - name: Verificar la imagen
+        run: |
+          docker run --rm --entrypoint sh preciosya-api:ci -c '
+            set -eu
+            test "$(id -u)" != 0
+            test "${SEPA_DATA_DIR:-}" = /data
+            test -w /data
+            python -c "import app, sepa_etl"
+          '
