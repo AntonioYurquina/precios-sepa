@@ -46,6 +46,8 @@ def ean_valido(ean: str) -> bool:
 # ---------------------------------------------------------------- números
 
 _LIMITE_PRECIO = Decimal("1e10")  # NUMERIC(12,2) admite hasta 10 dígitos enteros
+# Debajo de $1 la fuente trae valores centinela o por unidad (p. ej. platos preparados a $0,10): se descartan.
+_PRECIO_MINIMO = Decimal("1")
 
 
 def parse_precio(valor: str | None) -> Decimal | None:
@@ -66,9 +68,11 @@ def parse_precio(valor: str | None) -> Decimal | None:
         d = Decimal(s)
     except InvalidOperation:
         return None
-    if not d.is_finite() or d <= 0 or d >= _LIMITE_PRECIO:
+    if not d.is_finite() or d < _PRECIO_MINIMO or d >= _LIMITE_PRECIO:
         return None
-    return d.quantize(Decimal("0.01"))
+    d = d.quantize(Decimal("0.01"))
+    # El redondeo puede empujar a 10^10 (9999999999.999) y desbordar NUMERIC(12,2): tumbaría la carga de la cadena.
+    return None if d >= _LIMITE_PRECIO else d
 
 
 def parse_coord(valor: str | None, limite: float) -> float | None:

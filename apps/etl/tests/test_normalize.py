@@ -48,6 +48,11 @@ def test_limpiar_ean():
         ("", None),
         (None, None),
         ("99999999999", None),  # no entra en NUMERIC(12,2)
+        ("9999999999.999", None),  # el redondeo lo llevaría a 10^10 y desbordaría
+        ("0.004", None),  # redondea a 0,00
+        ("0.10", None),  # valor centinela de la fuente (platos preparados de Changomás)
+        ("9.90", Decimal("9.90")),
+        ("1", Decimal("1.00")),
     ],
 )
 def test_parse_precio(valor, esperado):
