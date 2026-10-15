@@ -1,0 +1,24 @@
+{
+  "name": "@precios/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipos, cliente de API y lógica de negocio de PreciosYa (compartido entre web y la futura app Expo).",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

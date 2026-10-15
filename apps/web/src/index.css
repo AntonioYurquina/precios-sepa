@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Tokens de color. Claro por defecto; oscuro según prefers-color-scheme.
+   Los pares texto/fondo están elegidos para contraste AA.
+   --------------------------------------------------------------------------- */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --surface-2: #eef2f0;
+  --line: #d9e0dc;
+  --fg: #14211c;
+  --muted: #4d5d56;
+
+  --brand: #0b7a55;
+  --brand-hover: #09664a;
+  --brand-fg: #ffffff;
+  --brand-soft: #def3ea;
+  --brand-soft-fg: #075a3f;
+
+  --promo-soft: #fdf0cf;
+  --promo-fg: #7a4a00;
+
+  --danger: #b42318;
+  --danger-soft: #fdeceb;
+  --danger-fg: #8f1b12;
+
+  --warn-soft: #fff4d6;
+  --warn-line: #e8c76a;
+  --warn-fg: #6b4400;
+
+  --ring: #0b7a55;
+  --shadow: 0 1px 2px rgb(16 33 27 / 0.06), 0 2px 8px rgb(16 33 27 / 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1512;
+    --surface: #16201a;
+    --surface-2: #1d2a22;
+    --line: #2b3b32;
+    --fg: #e8f0ec;
+    --muted: #a3b5ab;
+
+    --brand: #3ccf98;
+    --brand-hover: #5ddcae;
+    --brand-fg: #04281b;
+    --brand-soft: #123a2b;
+    --brand-soft-fg: #86eec4;
+
+    --promo-soft: #3a2c0a;
+    --promo-fg: #fbc65a;
+
+    --danger: #ff8f84;
+    --danger-soft: #3b1815;
+    --danger-fg: #ffb1a8;
+
+    --warn-soft: #382b0b;
+    --warn-line: #7a5d12;
+    --warn-fg: #f6d58a;
+
+    --ring: #3ccf98;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-fg: var(--brand-soft-fg);
+  --color-promo-soft: var(--promo-soft);
+  --color-promo-fg: var(--promo-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fg: var(--danger-fg);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-warn-fg: var(--warn-fg);
+  --shadow-card: var(--shadow);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, "Noto Sans", sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 4.5rem;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Evita el zoom automático de iOS al enfocar inputs. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--brand-soft-fg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
