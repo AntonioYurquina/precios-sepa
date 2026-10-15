@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { clasesBoton } from './components/ui';
@@ -6,6 +7,8 @@ import { useTitulo } from './hooks/useTitulo';
 import { Buscar } from './pages/Buscar';
 import { MiLista } from './pages/MiLista';
 import { Producto } from './pages/Producto';
+
+const Admin = lazy(() => import('./pages/Admin'));
 
 function NoEncontrada() {
   useTitulo('Página no encontrada');
@@ -29,6 +32,7 @@ export default function App() {
             <Route index element={<Buscar />} />
             <Route path="producto/:ean" element={<Producto />} />
             <Route path="lista" element={<MiLista />} />
+            <Route path="admin" element={<Suspense fallback={null}><Admin /></Suspense>} />
             <Route path="*" element={<NoEncontrada />} />
           </Route>
         </Routes>
