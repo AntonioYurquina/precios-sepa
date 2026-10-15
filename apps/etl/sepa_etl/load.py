@@ -114,6 +114,8 @@ class EstadCadena:
     filas_actualizadas: int = 0  # ya existía ese precio (misma fecha) pero con otros valores
     purgadas: int = 0  # precios de fechas viejas borrados de las sucursales de esta cadena
     error: str | None = None
+    # Defecto de la fuente que no deja precios viejos sin actualizar (p. ej. sub-ZIP vacío de una cadena que nunca cargamos).
+    advertencia: str | None = None
 
     @property
     def filas_escritas(self) -> int:
@@ -155,6 +157,10 @@ class Resumen:
     @property
     def cadenas_con_error(self) -> list[EstadCadena]:
         return [c for c in self.cadenas if c.error]
+
+    @property
+    def cadenas_con_advertencia(self) -> list[EstadCadena]:
+        return [c for c in self.cadenas if c.advertencia]
 
 
 # ---------------------------------------------------------------- SQL
@@ -435,12 +441,26 @@ def _cargar_productos(
         est.descartadas_parseo = lector.stats.descartadas
 
 
+def _comercio_sin_datos(conn: psycopg.Connection, nombre_subzip: str) -> bool:
+    """¿El comercio del sub-ZIP (`..._comercio-sepa-36_...`) no tiene ninguna sucursal cargada?"""
+    m = re.search(r"comercio-sepa-(\d+)", nombre_subzip)
+    if not m:
+        return False  # sin saber de qué cadena es, mejor tratarlo como error
+    fila = conn.execute("SELECT 1 FROM sucursales WHERE id_comercio = %s LIMIT 1", (m.group(1),)).fetchone()
+    return fila is None
+
+
 def procesar_cadena(
     conn: psycopg.Connection, cadena: Cadena, filtro: FiltroProvincia, fecha: date, batch_size: int
 ) -> EstadCadena:
     est = EstadCadena(nombre=cadena.nombre.rsplit("/", 1)[-1])
     if cadena.error:
-        est.error = cadena.error
+        # Sub-ZIP vacío o ilegible. Si de esa cadena no hay datos cargados, no se pierde nada: es una advertencia de la
+        # fuente. Si ya tenía precios, quedarían desactualizados: es un error.
+        if _comercio_sin_datos(conn, cadena.nombre):
+            est.advertencia = f"{cadena.error} (la fuente la entrega vacía o ilegible; no hay datos previos de esta cadena)"
+        else:
+            est.error = cadena.error
         return est
     faltan = [t for t in TIPOS_ARCHIVO if not cadena.tiene(t)]
     if faltan:
@@ -530,6 +550,8 @@ def cargar_cadenas(
             est = EstadCadena(nombre=cadena.nombre.rsplit("/", 1)[-1], error=f"{type(exc).__name__}: {exc}")
         if est.error:
             log.error("%s: ERROR %s", est.nombre, est.error)
+        elif est.advertencia:
+            log.warning("%s: ADVERTENCIA %s", est.nombre, est.advertencia)
         elif est.sucursales_ok or est.productos_leidos:
             log.info(est.linea())
         elif est.purgadas:
@@ -556,6 +578,9 @@ def detalle_corrida(resumen: Resumen) -> str:
     if con_error:
         texto += " Sin limpieza de huérfanos por cadenas con error. Con error: "
         texto += "; ".join(f"{c.nombre} ({c.error})" for c in con_error)
+    con_advertencia = resumen.cadenas_con_advertencia
+    if con_advertencia:
+        texto += " Advertencias de la fuente: " + "; ".join(f"{c.nombre} ({c.advertencia})" for c in con_advertencia)
     return texto
 
 

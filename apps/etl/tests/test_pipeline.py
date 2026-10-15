@@ -111,11 +111,22 @@ def test_corridas_sucesivas_pisan_los_precios(base_test, ckan_falso, zip_diario)
 
 
 def test_cadena_con_error_deja_la_corrida_en_error(base_test, ckan_falso, zip_diario):
-    ckan_falso.zip_path = zip_diario(con_roto=True)
+    ckan_falso.zip_path = zip_diario()
+    actualizar(database_url=base_test)
+    # La cadena 77 ya tenía precios y ahora llega vacía: sus datos quedarían viejos.
+    ckan_falso.zip_path = zip_diario(rotas=("77",))
     res = actualizar(database_url=base_test)
-    assert (res.estado, res.cadenas, res.cadenas_con_error, res.filas_nuevas) == ("error", 3, 1, 6)
-    assert "sepa-36" in res.detalle and "Sin limpieza de huérfanos" in res.detalle
-    assert runs(base_test)[0][0] == "error"
+    assert (res.estado, res.cadenas, res.cadenas_con_error) == ("error", 2, 1)
+    assert "sepa-77" in res.detalle and "Sin limpieza de huérfanos" in res.detalle
+    assert [r[0] for r in runs(base_test)] == ["ok", "error"]
+
+
+def test_subzip_vacio_de_cadena_sin_datos_deja_la_corrida_en_ok(base_test, ckan_falso, zip_diario):
+    ckan_falso.zip_path = zip_diario(con_roto=True)  # como el comercio 36 del archivo oficial
+    res = actualizar(database_url=base_test)
+    assert (res.estado, res.cadenas, res.cadenas_con_error, res.filas_nuevas) == ("ok", 3, 0, 6)
+    assert "Advertencias de la fuente" in res.detalle and "sepa-36" in res.detalle
+    assert runs(base_test)[0][0] == "ok"
 
 
 def test_si_ckan_no_responde_registra_el_error_y_no_relanza(base_test, ckan_falso):

@@ -72,12 +72,25 @@ def test_particion_mensual_y_registro_etl(base_test, zip_diario):
     assert run == (FECHA, 6, "ok")
 
 
-def test_subzip_corrupto_no_aborta_la_corrida(base_test, zip_diario):
+def test_subzip_vacio_de_cadena_sin_datos_es_advertencia_y_no_error(base_test, zip_diario):
+    # Como el comercio 36 del archivo oficial: 0 bytes y nunca cargamos nada de esa cadena.
     resumen = cargar_zip(zip_diario(con_roto=True), fecha=FECHA, database_url=base_test)
-    assert len(resumen.cadenas_con_error) == 1 and "sepa-36" in resumen.cadenas_con_error[0].nombre
+    assert not resumen.cadenas_con_error
+    assert len(resumen.cadenas_con_advertencia) == 1 and "sepa-36" in resumen.cadenas_con_advertencia[0].nombre
     assert resumen.filas_escritas == 6  # el resto se cargó igual
+    assert resumen.huerfanos is not None  # la limpieza sí corre: no hay precios viejos en riesgo
     run = consultar(base_test, "SELECT estado, detalle FROM etl_runs")[0]
-    assert run[0] == "error" and "sepa-36" in run[1]
+    assert run[0] == "ok" and "Advertencias de la fuente" in run[1] and "sepa-36" in run[1]
+
+
+def test_subzip_roto_de_cadena_con_datos_si_es_error(base_test, zip_diario):
+    cargar_zip(zip_diario(), fecha=FECHA, database_url=base_test)
+    # Ahora la cadena 77, que ya tiene precios cargados, llega vacía: sus precios quedarían desactualizados.
+    resumen = cargar_zip(zip_diario(rotas=("77",)), fecha=FECHA, database_url=base_test)
+    assert len(resumen.cadenas_con_error) == 1 and "sepa-77" in resumen.cadenas_con_error[0].nombre
+    assert not resumen.cadenas_con_advertencia
+    run = consultar(base_test, "SELECT estado, detalle FROM etl_runs ORDER BY id DESC LIMIT 1")[0]
+    assert run[0] == "error" and "sepa-77" in run[1]
 
 
 def test_otra_fecha_crea_su_particion_y_purga_la_anterior(base_test, zip_diario):
@@ -169,7 +182,8 @@ def test_limpia_huerfanos_cuando_todas_las_cadenas_cargan_bien(base_test, zip_di
 def test_no_limpia_huerfanos_si_hubo_cadenas_con_error(base_test, zip_diario):
     cargar_zip(zip_diario(), fecha=FECHA, database_url=base_test)
     cambios = {"7790742000019": "7790742000026", "99|1|4|": "99|1|7|"}
-    resumen = cargar_zip(zip_diario(con_roto=True, reemplazos=cambios), fecha=date(2026, 10, 16), database_url=base_test)
+    # La cadena 77 ya tenía datos y llega vacía: es un error real (no una advertencia).
+    resumen = cargar_zip(zip_diario(rotas=("77",), reemplazos=cambios), fecha=date(2026, 10, 16), database_url=base_test)
 
     assert resumen.cadenas_con_error and resumen.huerfanos is None
     # Siguen la ciruela vieja y la sucursal 4, aunque ya no tengan precios.
