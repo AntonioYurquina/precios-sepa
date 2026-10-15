@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal as D
 
 import pytest
@@ -10,7 +11,6 @@ from app.comparador import (
     comparar,
     dinero,
     fusionar_items,
-    precio_efectivo,
 )
 
 
@@ -20,30 +20,12 @@ def suc(id_, bandera, url="auto"):
     return {"id": id_, "bandera": bandera, "nombre": id_, "direccion": "x", "localidad": "Salta", "tienda_online_url": url}
 
 
-def of(ean, sid, precio, promo=False):
-    return Oferta(ean, sid, D(str(precio)), promo)
+def of(ean, sid, precio, promo=False, desc=None, hasta=None):
+    return Oferta(ean, sid, D(str(precio)), promo, desc, hasta)
 
 
 def item(ean, cant=1, desc=None):
     return ItemResuelto(ean, desc or f"prod {ean}", D(str(cant)))
-
-
-# --- precio_efectivo -------------------------------------------------------------------
-def test_precio_efectivo_minimo_ignora_nulos():
-    assert precio_efectivo(D("100"), None, None) == (D("100"), False)
-    assert precio_efectivo(D("100"), D("80"), D("90")) == (D("80"), True)
-    assert precio_efectivo(None, None, D("70")) == (D("70"), True)  # solo promo
-    assert precio_efectivo(None, None, None) == (None, False)
-
-
-def test_precio_efectivo_promo_igual_a_lista_no_es_promo():
-    assert precio_efectivo(D("100"), D("100"), None) == (D("100"), False)
-
-
-def test_precio_efectivo_ignora_precios_en_cero_o_negativos():
-    assert precio_efectivo(D("0"), D("50"), None) == (D("50"), True)
-    assert precio_efectivo(D("120"), D("0"), D("-1")) == (D("120"), False)
-    assert precio_efectivo(D("0"), None, None) == (None, False)
 
 
 def test_dinero_redondea_half_up_y_cantidad_json():
@@ -189,3 +171,24 @@ def test_ahorro_vs_recomendada_nunca_negativo_y_cero_si_ya_es_lo_mejor():
 def test_total_escala_con_la_cantidad(cantidad):
     r = comparar([item("a", cantidad)], [of("a", "s1", 100)], {"s1": suc("s1", "A")})
     assert r["por_sucursal"][0]["total"] == float(D("100") * D(cantidad))
+
+
+def test_promo_desc_y_hasta_viajan_al_detalle_y_a_la_combinacion_solo_si_es_promo():
+    sucs = {"s1": suc("s1", "A"), "s2": suc("s2", "B")}
+    ofertas = [
+        of("a", "s1", 8, True, "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026", date(2026, 10, 18)),
+        of("b", "s1", 10, True, "Hasta Agotar Stock", None),               # promo sin fecha legible
+        of("c", "s1", 5, False, "leyenda que no corresponde", date(2026, 1, 1)),  # no es promo: se descarta
+        of("a", "s2", 9), of("b", "s2", 11), of("c", "s2", 6),
+    ]
+    r = comparar([item("a"), item("b"), item("c")], ofertas, sucs)
+    det = {d["ean"]: d for d in r["por_sucursal"][0]["detalle"]}
+    assert det["a"]["promo_desc"].startswith("Llevando 2") and det["a"]["promo_hasta"] == date(2026, 10, 18)
+    assert det["b"]["es_promo"] is True and det["b"]["promo_desc"] == "Hasta Agotar Stock" and det["b"]["promo_hasta"] is None
+    assert det["c"]["es_promo"] is False and det["c"]["promo_desc"] is None and det["c"]["promo_hasta"] is None
+    items = {i["ean"]: i for b in r["mejor_combinacion"]["por_bandera"] for i in b["items"]}
+    assert items["a"]["promo_hasta"] == date(2026, 10, 18) and items["a"]["promo_desc"].startswith("Llevando 2")
+    assert items["c"]["sucursal_id"] == "s1" and items["c"]["promo_desc"] is None and items["c"]["promo_hasta"] is None
+    # en el detalle de la otra sucursal ningún ítem es promo
+    det2 = r["por_sucursal"][1]["detalle"]
+    assert all(d["promo_desc"] is None and d["promo_hasta"] is None for d in det2)

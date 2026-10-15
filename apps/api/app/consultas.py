@@ -8,14 +8,14 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Numeric, Select, case, desc, func, literal, select, text
-from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from .busqueda import MIN_CARACTERES, UMBRAL_BUSQUEDA, es_busqueda_por_ean, normalizar_consulta
-from .comparador import Oferta, dinero, precio_efectivo
+from .comparador import Oferta, dinero
 from .config import get_settings
 from .models import Comercio, Precio, Producto, Sucursal
+from .promos import elegir_precio, parsear_vigencia, promo_vigente
 from .resolucion import MAX_CANDIDATOS, UMBRAL_CANDIDATO, Candidato
 from .textos import normalizar
 from .tiendas import resolver_tienda
@@ -86,8 +86,15 @@ def producto_por_ean(session: Session, ean: str) -> Producto | None:
     return session.get(Producto, ean)
 
 
-def mejores_precios(session: Session, eans: Sequence[str], fecha: date | None) -> dict[str, dict[str, Any]]:
-    """Mejor precio de cada EAN (entre todas las sucursales de la provincia) en UNA query."""
+def mejores_precios(
+    session: Session, eans: Sequence[str], fecha: date | None, hoy: date
+) -> dict[str, dict[str, Any]]:
+    """Mejor precio de cada EAN (entre todas las sucursales de la provincia) en UNA query.
+
+    Se traen las filas de todos los EANs juntos (≤ 100 productos × las sucursales de la provincia)
+    y el mínimo se saca en Python: así se ignoran las promos vencidas (la vigencia viene en el
+    texto de la leyenda, no en una columna).
+    """
     if not eans or fecha is None:
         return {}
     stmt = _precios_join(
@@ -97,28 +104,37 @@ def mejores_precios(session: Session, eans: Sequence[str], fecha: date | None) -
             BANDERA.label("bandera"),
             Precio.precio_lista,
             Precio.precio_promo1,
+            Precio.promo1_desc,
             Precio.precio_promo2,
+            Precio.promo2_desc,
         )
     ).where(
         Precio.fecha == fecha,
         Precio.ean.in_(list(eans)),
         MEJOR_PRECIO.is_not(None),
         _en_provincia(),
-    )
-    stmt = stmt.ext(distinct_on(Precio.ean)).order_by(Precio.ean, MEJOR_PRECIO.asc(), Precio.sucursal_id)
+    ).order_by(Precio.ean, Precio.sucursal_id)
     resultado: dict[str, dict[str, Any]] = {}
     for r in session.execute(stmt):
-        precio, es_promo = precio_efectivo(r.precio_lista, r.precio_promo1, r.precio_promo2)
-        resultado[r.ean] = {
-            "precio": dinero(precio),  # type: ignore[arg-type]
-            "bandera": r.bandera,
-            "sucursal_id": r.sucursal_id,
-            "es_promo": es_promo,
-        }
+        elegido = elegir_precio(
+            r.precio_lista, r.precio_promo1, r.promo1_desc, r.precio_promo2, r.promo2_desc, hoy=hoy
+        )
+        if elegido is None:
+            continue
+        previo = resultado.get(r.ean)
+        if previo is None or dinero(elegido.precio) < previo["precio"]:  # empate: gana la sucursal de menor id
+            resultado[r.ean] = {
+                "precio": dinero(elegido.precio),
+                "bandera": r.bandera,
+                "sucursal_id": r.sucursal_id,
+                "es_promo": elegido.es_promo,
+            }
     return resultado
 
 
-def buscar_productos(session: Session, q: str, limit: int, fecha: date | None) -> list[dict[str, Any]]:
+def buscar_productos(
+    session: Session, q: str, limit: int, fecha: date | None, hoy: date
+) -> list[dict[str, Any]]:
     """Productos por EAN exacto o por texto (ver `busqueda.py`), con su mejor precio vigente."""
     q = q.strip()
     if not q:
@@ -145,7 +161,7 @@ def buscar_productos(session: Session, q: str, limit: int, fecha: date | None) -
         )
         productos = session.execute(stmt).scalars().all()
 
-    mejores = mejores_precios(session, [p.ean for p in productos], fecha)
+    mejores = mejores_precios(session, [p.ean for p in productos], fecha, hoy)
     return [
         {
             "ean": p.ean,
@@ -238,9 +254,13 @@ def listar_sucursales(session: Session, localidad: str | None) -> list[dict[str,
 
 
 def precios_de_producto(
-    session: Session, ean: str, fecha: date | None, localidad: str | None
+    session: Session, ean: str, fecha: date | None, localidad: str | None, hoy: date
 ) -> list[dict[str, Any]]:
-    """Precios de un EAN por sucursal, del más barato al más caro."""
+    """Precios de un EAN por sucursal, del más barato al más caro.
+
+    Las promos vencidas (fecha «hasta» anterior a `hoy`) se tratan como si no existieran: no
+    entran en `mejor_precio` y no se muestran. Cada promo trae su vencimiento (`promoN_hasta`).
+    """
     if fecha is None:
         return []
     stmt = _precios_join(
@@ -260,14 +280,20 @@ def precios_de_producto(
         MEJOR_PRECIO.is_not(None),
         _en_provincia(),
     )
-    stmt = _filtro_localidad(stmt, localidad).order_by(MEJOR_PRECIO.asc(), Sucursal.id)
+    stmt = _filtro_localidad(stmt, localidad)
 
     def dec(v: Decimal | None) -> float | None:
         return dinero(v) if v is not None else None
 
     filas = []
     for r in session.execute(stmt):
-        mejor, es_promo = precio_efectivo(r.precio_lista, r.precio_promo1, r.precio_promo2)
+        elegido = elegir_precio(
+            r.precio_lista, r.precio_promo1, r.promo1_desc, r.precio_promo2, r.promo2_desc, hoy=hoy
+        )
+        if elegido is None:
+            continue
+        vigente1 = r.precio_promo1 is not None and promo_vigente(r.promo1_desc, hoy)
+        vigente2 = r.precio_promo2 is not None and promo_vigente(r.promo2_desc, hoy)
         s = r.Sucursal
         filas.append(
             {
@@ -282,21 +308,33 @@ def precios_de_producto(
                     "tienda_online_url": resolver_tienda(r.bandera, r.url_comercio),
                 },
                 "precio_lista": dec(r.precio_lista),
-                "precio_promo1": dec(r.precio_promo1),
-                "promo1_desc": r.promo1_desc,
-                "precio_promo2": dec(r.precio_promo2),
-                "promo2_desc": r.promo2_desc,
-                "mejor_precio": dinero(mejor),  # type: ignore[arg-type]
-                "es_promo": es_promo,
+                "precio_promo1": dec(r.precio_promo1) if vigente1 else None,
+                "promo1_desc": r.promo1_desc if vigente1 else None,
+                "promo1_hasta": parsear_vigencia(r.promo1_desc) if vigente1 else None,
+                "precio_promo2": dec(r.precio_promo2) if vigente2 else None,
+                "promo2_desc": r.promo2_desc if vigente2 else None,
+                "promo2_hasta": parsear_vigencia(r.promo2_desc) if vigente2 else None,
+                "mejor_precio": dinero(elegido.precio),
+                "es_promo": elegido.es_promo,
             }
         )
+    filas.sort(key=lambda f: (f["mejor_precio"], f["sucursal"]["id"]))
     return filas
 
 
 def ofertas_de_lista(
-    session: Session, eans: Sequence[str], fecha: date | None, localidad: str | None
+    session: Session,
+    eans: Sequence[str],
+    fecha: date | None,
+    localidad: str | None,
+    hoy: date,
+    incluir_promos: bool = True,
 ) -> tuple[list[Oferta], dict[str, dict[str, Any]]]:
-    """Ofertas (mejor precio por EAN y sucursal) y la info de las sucursales involucradas."""
+    """Ofertas (precio a usar por EAN y sucursal) y la info de las sucursales involucradas.
+
+    Reglas de precio en `promos.elegir_precio` (promos vencidas ignoradas; `incluir_promos=False`
+    usa el precio de lista).
+    """
     if not eans or fecha is None:
         return [], {}
     stmt = _precios_join(
@@ -305,7 +343,9 @@ def ofertas_de_lista(
             Precio.sucursal_id,
             Precio.precio_lista,
             Precio.precio_promo1,
+            Precio.promo1_desc,
             Precio.precio_promo2,
+            Precio.promo2_desc,
             Sucursal.nombre,
             Sucursal.direccion,
             Sucursal.localidad,
@@ -323,10 +363,15 @@ def ofertas_de_lista(
     ofertas: list[Oferta] = []
     sucursales: dict[str, dict[str, Any]] = {}
     for r in session.execute(stmt):
-        precio, es_promo = precio_efectivo(r.precio_lista, r.precio_promo1, r.precio_promo2)
-        if precio is None:
+        elegido = elegir_precio(
+            r.precio_lista, r.precio_promo1, r.promo1_desc, r.precio_promo2, r.promo2_desc,
+            hoy=hoy, incluir_promos=incluir_promos,
+        )
+        if elegido is None:
             continue
-        ofertas.append(Oferta(r.ean, r.sucursal_id, precio, es_promo))
+        ofertas.append(
+            Oferta(r.ean, r.sucursal_id, elegido.precio, elegido.es_promo, elegido.promo_desc, elegido.promo_hasta)
+        )
         if r.sucursal_id not in sucursales:
             sucursales[r.sucursal_id] = {
                 "id": r.sucursal_id,

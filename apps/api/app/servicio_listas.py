@@ -8,16 +8,21 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from . import consultas
+from . import consultas, promos
 from .comparador import comparar
 from .csv_lista import ItemEntrada
 from .resolucion import resolver_entradas
 
 
 def comparar_lista(
-    session: Session, entradas: list[ItemEntrada], localidad: str | None, fecha: date | None
+    session: Session,
+    entradas: list[ItemEntrada],
+    localidad: str | None,
+    fecha: date | None,
+    incluir_promos: bool = True,
 ) -> dict[str, Any]:
     fecha_efectiva = consultas.fecha_vigente(session, fecha)
+    hoy = promos.referencia(fecha)
 
     resolucion = resolver_entradas(
         entradas,
@@ -27,13 +32,13 @@ def comparar_lista(
 
     if resolucion.resueltos:
         ofertas, sucursales = consultas.ofertas_de_lista(
-            session, [i.ean for i in resolucion.resueltos], fecha_efectiva, localidad
+            session, [i.ean for i in resolucion.resueltos], fecha_efectiva, localidad, hoy, incluir_promos
         )
         calculo = comparar(resolucion.resueltos, ofertas, sucursales)
     else:
         calculo = {"por_sucursal": [], "recomendacion": None, "mejor_combinacion": None}
 
-    return {"fecha": fecha_efectiva, **resolucion.salida(), **calculo}
+    return {"fecha": fecha_efectiva, "incluir_promos": incluir_promos, **resolucion.salida(), **calculo}
 
 
 def entradas_desde_json(items: list[Any]) -> list[ItemEntrada]:

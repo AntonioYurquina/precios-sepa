@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from .. import consultas
+from .. import consultas, promos
 from ..db import get_session
 from ..schemas import ProductoBusquedaOut, ProductoOut
 
@@ -20,8 +20,11 @@ def buscar(
     session: Session = Depends(get_session),
 ):
     """Cada resultado trae `mejor_precio`: el mínimo entre precio de lista y promos de la fecha
-    vigente, entre todas las sucursales (o `null` si no hay precios ese día)."""
-    return consultas.buscar_productos(session, q, limit, consultas.fecha_vigente(session, fecha))
+    vigente, entre todas las sucursales (o `null` si no hay precios ese día). Las promos vencidas
+    (según el «hasta» de su leyenda) no cuentan."""
+    return consultas.buscar_productos(
+        session, q, limit, consultas.fecha_vigente(session, fecha), promos.referencia(fecha)
+    )
 
 
 @router.get("/{ean}", response_model=ProductoOut, summary="Ficha de un producto")

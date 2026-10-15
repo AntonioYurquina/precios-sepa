@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -29,12 +30,14 @@ class ItemResuelto:
 
 @dataclass(frozen=True)
 class Oferta:
-    """Mejor precio de un EAN en una sucursal (ya mínimo entre lista y promos)."""
+    """Precio a usar de un EAN en una sucursal (ya elegido entre lista y promos, ver `promos.py`)."""
 
     ean: str
     sucursal_id: str
     precio: Decimal
     es_promo: bool
+    promo_desc: str | None = None  # leyenda de la promo usada (None si no es promo)
+    promo_hasta: date | None = None
 
 
 # La info de cada sucursal es un dict simple:
@@ -62,25 +65,6 @@ def cantidad_json(valor: Decimal) -> int | float:
     if valor == valor.to_integral_value():
         return int(valor)
     return float(valor)
-
-
-def precio_efectivo(
-    lista: Decimal | None, promo1: Decimal | None, promo2: Decimal | None
-) -> tuple[Decimal | None, bool]:
-    """Mejor precio de una fila de `precios` y si proviene de una promo.
-
-    - Mínimo entre lista y promos, ignorando nulos y precios <= 0 (en SEPA hay filas con 0 que
-      no son un precio real y arruinarían cualquier comparación).
-    - `es_promo`: el mínimo es menor al precio de lista (o no hay lista válida y rige una promo).
-      Una promo que iguala a la lista no cuenta como promo.
-    """
-    lista_ok = lista if lista is not None and lista > 0 else None
-    candidatos = [p for p in (lista_ok, promo1, promo2) if p is not None and p > 0]
-    if not candidatos:
-        return None, False
-    mejor = min(candidatos)
-    es_promo = lista_ok is None or mejor < lista_ok
-    return mejor, es_promo
 
 
 def clave_tienda(info: InfoSucursal) -> str:
@@ -190,6 +174,8 @@ def _por_sucursal(
                     "precio_usado": dinero(of.precio),
                     "subtotal": dinero(subtotal),
                     "es_promo": of.es_promo,
+                    "promo_desc": of.promo_desc if of.es_promo else None,
+                    "promo_hasta": of.promo_hasta if of.es_promo else None,
                 }
             )
         resultado.append(_Calculo(sucursales[sid], total, detalle, subtotales, faltantes))
@@ -291,6 +277,8 @@ def _mejor_combinacion(
                     "subtotal": dinero(subtotal),
                     "sucursal_id": of.sucursal_id,
                     "es_promo": of.es_promo,
+                    "promo_desc": of.promo_desc if of.es_promo else None,
+                    "promo_hasta": of.promo_hasta if of.es_promo else None,
                 }
             )
         total += subtotal_grupo

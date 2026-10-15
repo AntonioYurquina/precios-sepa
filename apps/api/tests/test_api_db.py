@@ -8,8 +8,10 @@ from seed import FECHA, ean
 pytestmark = pytest.mark.usefixtures("engine_test")
 
 
-def post_json(client, items, localidad=None, **params):
+def post_json(client, items, localidad=None, incluir_promos=None, **params):
     cuerpo = {"items": items}
+    if incluir_promos is not None:
+        cuerpo["incluir_promos"] = incluir_promos
     if localidad is not None:
         cuerpo["localidad"] = localidad
     return client.post("/listas/comparar", json=cuerpo, params=params)
@@ -173,6 +175,7 @@ def test_comparar_json_totales_orden_y_recomendacion(client):
     assert vea["detalle"][0] == {
         "ean": ean("azucar"), "descripcion": "AZUCAR COMUN LEDESMA 1 KG", "cantidad": 2,
         "precio_usado": 990.0, "subtotal": 1980.0, "es_promo": True,
+        "promo_desc": "Promo semanal", "promo_hasta": None,
     }
     topsy = next(s for s in d["por_sucursal"] if s["sucursal"]["id"] == "40-1-001")
     assert topsy["items_faltantes"] == [ean("leche_entera")]
@@ -189,6 +192,7 @@ def test_comparar_mejor_combinacion(client):
     assert mc["por_bandera"][1]["items"] == [{
         "ean": ean("leche_entera"), "descripcion": "LECHE ENTERA LA SERENISIMA SACHET 1 L", "cantidad": 1,
         "precio_usado": 1000.0, "subtotal": 1000.0, "sucursal_id": "10-1-001", "es_promo": True,
+        "promo_desc": "2da unidad 50%", "promo_hasta": None,
     }]
 
 
@@ -310,3 +314,158 @@ def test_openapi_documenta_ambos_formatos(client):
     op = client.get("/openapi.json").json()["paths"]["/listas/comparar"]["post"]
     assert set(op["requestBody"]["content"]) == {"application/json", "multipart/form-data"}
     assert "archivo" in op["requestBody"]["content"]["multipart/form-data"]["schema"]["properties"]
+    assert "incluir_promos" in op["requestBody"]["content"]["multipart/form-data"]["schema"]["properties"]
+    assert "incluir_promos" in op["requestBody"]["content"]["application/json"]["schema"]["properties"]
+
+
+# --- Promos: condiciones, vencimiento e `incluir_promos` -----------------------------------
+# «Hoy» fijo = fecha de los datos, para que los vencimientos de las leyendas sean deterministas.
+PROMO_TOPSY = "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026"
+
+
+@pytest.fixture
+def hoy(monkeypatch):
+    """Permite cambiar el «hoy» de la API: `hoy(date(...))`."""
+    from datetime import date
+
+    actual = {"d": date(2026, 10, 15)}
+    monkeypatch.setattr("app.promos.hoy", lambda: actual["d"])
+    return lambda d: actual.update(d=d)
+
+
+def por_sucursal(d):
+    return {s["sucursal"]["id"]: s for s in d["por_sucursal"]}
+
+
+PEPSI = [{"ean": ean("pepsi"), "cantidad": 2}]
+
+
+def test_comparar_trae_leyenda_y_vencimiento_de_la_promo_usada(client, hoy):
+    d = post_json(client, PEPSI, "Salta").json()
+    assert d["incluir_promos"] is True
+    s = por_sucursal(d)
+    assert [x["sucursal"]["id"] for x in d["por_sucursal"]] == ["40-1-001", "10-1-001", "20-1-001", "30-1-001", "50-1-001"]
+    assert s["40-1-001"]["detalle"] == [{
+        "ean": ean("pepsi"), "descripcion": "GASEOSA PEPSI COLA 2.25 L", "cantidad": 2, "precio_usado": 2400.0,
+        "subtotal": 4800.0, "es_promo": True, "promo_desc": PROMO_TOPSY, "promo_hasta": "2026-10-18",
+    }]
+    # promo sin fecha legible: se usa, con promo_hasta null
+    d_carrefour = s["10-1-001"]["detalle"][0]
+    assert d_carrefour["es_promo"] is True and d_carrefour["precio_usado"] == 2500.0
+    assert d_carrefour["promo_desc"] == "Hasta Agotar Stock o Finalice Vigencia." and d_carrefour["promo_hasta"] is None
+    # lista nula + promo: es promo
+    assert s["20-1-001"]["detalle"][0]["promo_hasta"] == "2026-10-20"
+    # sin promo: los dos campos en null
+    vea = s["30-1-001"]["detalle"][0]
+    assert vea["es_promo"] is False and vea["promo_desc"] is None and vea["promo_hasta"] is None
+
+
+def test_comparar_ignora_promos_vencidas(client, hoy):
+    almacen = por_sucursal(post_json(client, PEPSI, "Salta").json())["50-1-001"]["detalle"][0]
+    assert almacen["precio_usado"] == 3200.0  # la promo de 2000 venció el 10/10
+    assert almacen["es_promo"] is False and almacen["promo_desc"] is None and almacen["promo_hasta"] is None
+
+
+def test_comparar_el_dia_del_vencimiento_la_promo_sigue_vigente_y_al_dia_siguiente_no(client, hoy):
+    from datetime import date
+
+    hoy(date(2026, 10, 18))
+    assert por_sucursal(post_json(client, PEPSI, "Salta").json())["40-1-001"]["detalle"][0]["precio_usado"] == 2400.0
+    hoy(date(2026, 10, 19))
+    d = por_sucursal(post_json(client, PEPSI, "Salta").json())
+    assert d["40-1-001"]["detalle"][0]["precio_usado"] == 3000.0 and d["40-1-001"]["detalle"][0]["es_promo"] is False
+    assert d["20-1-001"]["detalle"][0]["precio_usado"] == 2900.0  # esta vence el 20/10
+    hoy(date(2026, 10, 21))
+    assert "20-1-001" not in por_sucursal(post_json(client, PEPSI, "Salta").json())  # solo tenía la promo vencida
+
+
+def test_comparar_fecha_explicita_juzga_la_vigencia_a_esa_fecha(client, hoy):
+    from datetime import date
+
+    hoy(date(2027, 6, 1))  # «hoy» muy posterior: sin ?fecha las promos con fecha ya no valen...
+    assert por_sucursal(post_json(client, PEPSI, "Salta").json())["40-1-001"]["detalle"][0]["precio_usado"] == 3000.0
+    # ...pero si piden el día 2026-10-15 explícitamente, a ese día estaban vigentes
+    d = por_sucursal(post_json(client, PEPSI, "Salta", fecha="2026-10-15").json())
+    assert d["40-1-001"]["detalle"][0]["precio_usado"] == 2400.0
+
+
+def test_comparar_incluir_promos_false_usa_lista(client, hoy):
+    d = client.post("/listas/comparar", json={"items": PEPSI, "localidad": "Salta", "incluir_promos": False}).json()
+    assert d["incluir_promos"] is False
+    s = por_sucursal(d)
+    usados = {k: (v["detalle"][0]["precio_usado"], v["detalle"][0]["es_promo"]) for k, v in s.items()}
+    assert usados == {
+        "10-1-001": (3300.0, False), "30-1-001": (3100.0, False), "40-1-001": (3000.0, False),
+        "50-1-001": (3200.0, False),
+        "20-1-001": (2900.0, True),  # sin lista y con promo: se usa la promo
+    }
+    assert s["40-1-001"]["detalle"][0]["promo_desc"] is None and s["40-1-001"]["detalle"][0]["promo_hasta"] is None
+    assert s["20-1-001"]["detalle"][0]["promo_hasta"] == "2026-10-20"
+    assert d["recomendacion"]["sucursal_id"] == "20-1-001"
+    mc = d["mejor_combinacion"]
+    assert mc["total"] == 5800.0 and mc["por_bandera"][0]["items"][0]["promo_desc"] is not None
+
+
+def test_comparar_incluir_promos_false_como_campo_de_formulario(client, hoy):
+    csv = f"ean,descripcion,cantidad\n{ean('pepsi')},,2\n".encode()
+    d = client.post(
+        "/listas/comparar", files={"archivo": ("l.csv", csv, "text/csv")}, data={"localidad": "Salta", "incluir_promos": "false"}
+    ).json()
+    assert d["incluir_promos"] is False
+    assert por_sucursal(d)["40-1-001"]["detalle"][0]["precio_usado"] == 3000.0
+    # sin el campo, o vacío, o `true`: default true
+    for datos in ({"localidad": "Salta"}, {"incluir_promos": ""}, {"incluir_promos": "TRUE"}):
+        d = client.post("/listas/comparar", files={"archivo": ("l.csv", csv, "text/csv")}, data=datos).json()
+        assert d["incluir_promos"] is True
+    r = client.post("/listas/comparar", files={"archivo": ("l.csv", csv, "text/csv")}, data={"incluir_promos": "quizas"})
+    assert r.status_code == 422 and "incluir_promos" in r.json()["detail"]
+
+
+def test_comparar_incluir_promos_null_o_ausente_en_json_es_true(client, hoy):
+    base = {"items": PEPSI, "localidad": "Salta"}
+    assert client.post("/listas/comparar", json=base).json()["incluir_promos"] is True
+    assert client.post("/listas/comparar", json={**base, "incluir_promos": None}).json()["incluir_promos"] is True
+    assert client.post("/listas/comparar", json={**base, "incluir_promos": "no-es-bool"}).status_code == 422
+
+
+def test_comparar_respuesta_vacia_incluye_incluir_promos(client, hoy):
+    d = client.post("/listas/comparar", json={"items": [{"q": "zzzz qqqq"}], "incluir_promos": False}).json()
+    assert d["incluir_promos"] is False and d["por_sucursal"] == []
+
+
+def test_comparar_mejor_combinacion_con_promo(client, hoy):
+    mc = post_json(client, PEPSI, "Salta").json()["mejor_combinacion"]
+    item = mc["por_bandera"][0]["items"][0]
+    assert item["sucursal_id"] == "40-1-001" and item["precio_usado"] == 2400.0
+    assert item["promo_desc"] == PROMO_TOPSY and item["promo_hasta"] == "2026-10-18" and item["es_promo"] is True
+
+
+def test_precios_del_producto_con_vencimiento_de_promos(client, hoy):
+    filas = {f["sucursal"]["id"]: f for f in client.get(f"/productos/{ean('pepsi')}/precios").json()}
+    assert [f["sucursal"]["id"] for f in client.get(f"/productos/{ean('pepsi')}/precios").json()] == [
+        "40-1-001", "10-1-001", "20-1-001", "30-1-001", "50-1-001",
+    ]
+    topsy = filas["40-1-001"]
+    assert topsy["promo1_hasta"] == "2026-10-18" and topsy["promo1_desc"] == PROMO_TOPSY and topsy["precio_promo1"] == 2400.0
+    assert topsy["promo2_hasta"] is None and topsy["precio_promo2"] is None
+    assert filas["10-1-001"]["promo1_hasta"] is None and filas["10-1-001"]["precio_promo1"] == 2500.0  # sin fecha legible
+    assert filas["20-1-001"]["promo1_hasta"] == "2026-10-20"
+    # La promo vencida se trata como si no existiera: ni precio, ni leyenda, ni vencimiento.
+    almacen = filas["50-1-001"]
+    assert almacen["mejor_precio"] == 3200.0 and almacen["es_promo"] is False
+    assert almacen["precio_promo1"] is None and almacen["promo1_desc"] is None and almacen["promo1_hasta"] is None
+
+
+def test_precios_del_producto_los_productos_sin_promo_traen_hasta_null(client, hoy):
+    f = client.get(f"/productos/{ean('azucar')}/precios").json()[0]
+    assert "promo1_hasta" in f and "promo2_hasta" in f and f["promo2_hasta"] is None and f["promo1_hasta"] is None
+
+
+def test_buscar_mejor_precio_ignora_promos_vencidas(client, hoy):
+    from datetime import date
+
+    mp = client.get("/productos", params={"q": "pepsi"}).json()[0]["mejor_precio"]
+    assert mp == {"precio": 2400.0, "bandera": "Topsy", "sucursal_id": "40-1-001", "es_promo": True}
+    hoy(date(2026, 10, 19))  # vence la de Topsy: queda la de Carrefour (sin fecha)
+    mp = client.get("/productos", params={"q": "pepsi"}).json()[0]["mejor_precio"]
+    assert mp["precio"] == 2500.0 and mp["sucursal_id"] == "10-1-001"

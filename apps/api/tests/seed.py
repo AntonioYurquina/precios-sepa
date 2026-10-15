@@ -79,6 +79,7 @@ _PRODUCTOS = {
     "coca": ("779021000001", "GASEOSA COCA COLA SABOR ORIGINAL 2.25 L", "Coca-Cola", "2.25 LTR"),
     "ddl": ("779022000001", "DULCE DE LECHE CLASICO LA SERENISIMA 400 G", "La Serenisima", "400.0 GRM"),
     "sin_precio": ("779023000001", "TE VERDE LA VIRGINIA 25 SAQUITOS", "La Virginia", "25.0 UNI"),
+    "pepsi": ("779024000001", "GASEOSA PEPSI COLA 2.25 L", "Pepsi", "2.25 LTR"),
 }
 
 PRODUCTOS: dict[str, tuple[str, str, str, str]] = {
@@ -140,6 +141,12 @@ PRECIOS = [
     ("40-1-001", "azucar", "1000.00", None, None, None, None),
     ("40-1-001", "arroz", "1250.00", None, None, None, None),
     ("50-1-001", "azucar", "1400.00", None, None, None, None),
+    # Pepsi: promos con vigencia en la leyenda (con «hoy» = 2026-10-15 en los tests).
+    ("10-1-001", "pepsi", "3300.00", "2500.00", "Hasta Agotar Stock o Finalice Vigencia.", None, None),      # sin fecha
+    ("20-1-001", "pepsi", None, "2900.00", "Precio exclusivo. Hasta 20/10/2026", None, None),               # solo promo
+    ("30-1-001", "pepsi", "3100.00", None, None, None, None),
+    ("40-1-001", "pepsi", "3000.00", "2400.00", "Llevando 2 unidades - Vigencia: Desde el 07/10/2026 Hasta el 18/10/2026", None, None),
+    ("50-1-001", "pepsi", "3200.00", "2000.00", "20% con cualquier medio de pago. Hasta el 10/10/2026", None, None),  # vencida
     # Jujuy: tiene la leche a precio ridículo, pero no debe aparecer nunca.
     ("30-1-099", "leche_entera", "500.00", None, None, None, None),
 ]

@@ -79,8 +79,10 @@ class PrecioSucursalOut(BaseModel):
     precio_lista: float | None
     precio_promo1: float | None
     promo1_desc: str | None
+    promo1_hasta: date | None
     precio_promo2: float | None
     promo2_desc: str | None
+    promo2_hasta: date | None
     mejor_precio: float
     es_promo: bool
 
@@ -112,6 +114,15 @@ class ItemIn(BaseModel):
 class ComparacionIn(BaseModel):
     items: list[ItemIn]
     localidad: str | None = None
+    incluir_promos: bool = Field(
+        True,
+        description="Con `false`, `precio_usado` es el precio de lista (si no hay lista y sí promo, la promo).",
+    )
+
+    @field_validator("incluir_promos", mode="before")
+    @classmethod
+    def _null_es_default(cls, v: Any) -> Any:
+        return True if v is None else v
 
 
 # ----------------------------------------------------------------------------------------
@@ -156,6 +167,8 @@ class DetalleItemOut(BaseModel):
     precio_usado: float
     subtotal: float
     es_promo: bool
+    promo_desc: str | None = Field(None, description="Leyenda de la promo cuyo precio se usó (null si `es_promo` es false).")
+    promo_hasta: date | None = Field(None, description="Vencimiento que figura en la leyenda, si se pudo leer.")
 
 
 class PorSucursalOut(BaseModel):
@@ -180,6 +193,8 @@ class ItemCombinacionOut(BaseModel):
     subtotal: float
     sucursal_id: str
     es_promo: bool
+    promo_desc: str | None = Field(None, description="Leyenda de la promo cuyo precio se usó (null si `es_promo` es false).")
+    promo_hasta: date | None = Field(None, description="Vencimiento que figura en la leyenda, si se pudo leer.")
 
 
 class PorBanderaOut(BaseModel):
@@ -198,6 +213,7 @@ class MejorCombinacionOut(BaseModel):
 
 class ComparacionOut(BaseModel):
     fecha: date | None
+    incluir_promos: bool
     resueltos: list[ItemResueltoOut]
     ambiguos: list[ItemAmbiguoOut]
     no_encontrados: list[ItemNoEncontradoOut]
