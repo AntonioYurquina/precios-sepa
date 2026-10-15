@@ -44,11 +44,15 @@ export function ImportarCsv() {
   const [pendiente, setPendiente] = useState<ResultadoCsv | null>(null);
   const [informe, setInforme] = useState<Informe | null>(null);
   const [leyendo, setLeyendo] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
 
-  const alElegirArchivo = async (e: ChangeEvent<HTMLInputElement>) => {
+  const alElegirArchivo = (e: ChangeEvent<HTMLInputElement>) => {
     const archivo = e.target.files?.[0];
     e.target.value = ''; // permite volver a elegir el mismo archivo
-    if (!archivo) return;
+    if (archivo) void procesarArchivo(archivo);
+  };
+
+  const procesarArchivo = async (archivo: File) => {
 
     setPendiente(null);
     setInforme(null);
@@ -83,8 +87,24 @@ export function ImportarCsv() {
   };
 
   return (
-    <Tarjeta className="p-4">
+    <Tarjeta
+      className={`p-4 ${arrastrando ? 'border-brand bg-brand-soft ring-2 ring-brand' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setArrastrando(true);
+      }}
+      onDragLeave={() => setArrastrando(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setArrastrando(false);
+        const archivo = e.dataTransfer.files?.[0];
+        if (archivo) void procesarArchivo(archivo);
+      }}
+    >
       <h2 className="text-lg font-bold">Importar tu lista mensual</h2>
+      <p className="hidden text-sm font-semibold text-brand-soft-fg lg:block">
+        {arrastrando ? 'Soltá el archivo acá' : 'También podés arrastrar el archivo CSV hasta esta tarjeta.'}
+      </p>
       <p className="mt-1 text-sm text-muted">
         Subí un archivo CSV con las columnas <code className="rounded bg-surface-2 px-1 font-mono text-xs">ean</code>,{' '}
         <code className="rounded bg-surface-2 px-1 font-mono text-xs">descripcion</code> y{' '}
