@@ -8,6 +8,7 @@ CREATE TABLE comercios (
   id_bandera    TEXT NOT NULL,
   razon_social  TEXT,
   bandera       TEXT,            -- nombre visible: "Carrefour", "Coto"...
+  url           TEXT,            -- sitio oficial de la bandera (comercio_bandera_url de SEPA)
   PRIMARY KEY (id_comercio, id_bandera)
 );
 

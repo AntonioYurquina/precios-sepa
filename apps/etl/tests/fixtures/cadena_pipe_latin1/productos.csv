@@ -1,0 +1,12 @@
+id_comercio|id_bandera|id_sucursal|id_producto|productos_ean|productos_descripcion|productos_cantidad_presentacion|productos_unidad_medida_presentacion|productos_marca|productos_precio_lista|productos_precio_referencia|productos_cantidad_referencia|productos_unidad_medida_referencia|productos_precio_unitario_promo1|productos_leyenda_promo1|productos_precio_unitario_promo2|productos_leyenda_promo2
+99|1|1|7790742000002|1|MERMELADA DURAZNO ARCOR|454.0|GRM|ARCOR|1190.50|2622.2|1|KGM|990.00|20% de descuento||
+99|1|1|7790742000019|1|Mermelada Ciruela|454.0|GRM|ARCOR|1.250,00|2753.3|1|KGM|||| 
+99|1|2|7790742000002|1|MERMELADA DURAZNO ARCOR|454.0|GRM|ARCOR|1100.00|||||||
+99|1|3|7790742000002|1|MERMELADA DURAZNO ARCOR|454.0|GRM|ARCOR|1000.00|||||||
+99|1|1|1234|0|BALANZA QUESO CREMOSO|1|KGM|SIN MARCA|5000|5000|1|KGM||||
+99|1|4|7790742000002|1|MERMELADA DURAZNO ARCOR 454 G DE LA CASA|454.0|GRM||1200.00|||||||
+99|1|1|7790999999999|1|Café Señorita 250g|250.0|GRM|La Señorita|3300.00|||||||
+99|1|1|7790111111117|1|PRODUCTO SIN PRECIO|1|UN|X|0|||||||
+99|1|1|7790222222221|1|PRODUCTO CON PRECIO MALO|1|UN|X|abc|||||||
+TOTAL: 9 registros
+

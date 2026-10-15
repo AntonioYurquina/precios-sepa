@@ -1,0 +1,3 @@
+"id_comercio","id_bandera","id_sucursal","sucursales_nombre","sucursales_tipo","sucursales_direccion","sucursales_latitud","sucursales_longitud","sucursales_localidad","sucursales_provincia"
+"77","2","10","Norte Salta","Autoservicio","Calle 1, piso 2","-24,79","-65,40","Salta","SALTA"
+"77","2","11","Norte Rosario","Autoservicio","Calle 9","-32.94","-60.65","Rosario","Santa Fe"

@@ -1,0 +1,6 @@
+id_comercio|id_bandera|id_sucursal|sucursales_nombre|sucursales_tipo|sucursales_calle|sucursales_numero|sucursales_latitud|sucursales_longitud|sucursales_localidad|sucursales_provincia
+99|1|1|CENTRO SALTA|Supermercado|Av. Belgrano|1234|-24.78|-65.41|SALTA|AR-A
+99|1|2|Córdoba Centro|Supermercado|Colón|100|-31.42|-64.18|CÓRDOBA|AR-X
+99|1|3|MAXI ESCOBAR|Supermercado|Mateo Gelves|530|-34.34|-58.78|Escobar|AR-A
+99|1|4|Orán|Supermercado|Pellegrini|0|-23.13|-64.32|ORÁN|salta
+99|1|5|MAXI JUJUY|Supermercado|Av. 19 de Abril|779|-24.18|-65.30|Jujuy|AR-A
