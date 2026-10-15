@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sepa-etl"
+version = "0.1.0"
+description = "ETL de la base SEPA (Precios Claros) hacia Postgres"
+requires-python = ">=3.12"
+dependencies = [
+  "requests>=2.31",
+  "psycopg[binary]>=3.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["sepa_etl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["db: requiere una base Postgres accesible (se saltea si no hay conexión)"]
