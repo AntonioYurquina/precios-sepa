@@ -1,7 +1,8 @@
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, formatPrecio, ubicacionSucursal, urlSegura } from '../api';
+import { api, formatPrecio, promoGanadora, ubicacionSucursal, urlSegura } from '../api';
 import { AgregarALista } from '../components/AgregarALista';
 import { IconoAlerta } from '../components/icons';
+import { PromoDetalle } from '../components/PromoDetalle';
 import { SelectorLocalidad } from '../components/SelectorLocalidad';
 import { TablaPrecios } from '../components/TablaPrecios';
 import {
@@ -53,6 +54,7 @@ function DetalleProducto({ ean }: { ean: string }) {
   const producto = ficha.data;
   const masBarata = precios.data?.[0];
   const urlMasBarata = urlSegura(masBarata?.sucursal.tienda_online_url);
+  const promoMasBarata = masBarata ? promoGanadora(masBarata) : null;
 
   return (
     <div className="space-y-5">
@@ -121,6 +123,7 @@ function DetalleProducto({ ean }: { ean: string }) {
                   en <strong>{masBarata.sucursal.bandera}</strong>
                   {ubicacionSucursal(masBarata.sucursal) && ` · ${ubicacionSucursal(masBarata.sucursal)}`}
                 </p>
+                {promoMasBarata && <PromoDetalle desc={promoMasBarata.desc} hasta={promoMasBarata.hasta} />}
                 {urlMasBarata && (
                   <EnlaceExterno href={urlMasBarata} tamano="sm" className="mt-3">
                     Ir a la tienda online

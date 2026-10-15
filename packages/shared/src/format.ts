@@ -36,6 +36,13 @@ export function formatFecha(iso: string | null | undefined): string {
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
+/** `2026-10-18` -> `18/10` (para vencimientos de promos). */
+export function formatFechaCorta(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}` : iso;
+}
+
 /** "1 producto" / "3 productos". */
 export function pluralizar(n: number, singular: string, plural: string): string {
   return `${formatCantidad(n)} ${n === 1 ? singular : plural}`;

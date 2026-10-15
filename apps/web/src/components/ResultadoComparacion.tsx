@@ -2,6 +2,7 @@ import { forwardRef, useMemo } from 'react';
 import {
   claveItem,
   descripcionesPorEan,
+  incluyoPromos,
   normalizarTexto,
   sucursalRecomendada,
   type Candidato,
@@ -35,6 +36,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
   const descripciones = useMemo(() => descripcionesPorEan(respuesta), [respuesta]);
   const recomendada = sucursalRecomendada(respuesta);
   const combinacion = respuesta.mejor_combinacion;
+  const incluyePromos = incluyoPromos(respuesta);
 
   const descripcionDeNoEncontrado = (item: ItemNoEncontrado): string | null => {
     if (item.ean) {
@@ -69,6 +71,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
           recomendacion={respuesta.recomendacion}
           fecha={respuesta.fecha}
           faltantes={faltantesDeRecomendada}
+          incluyePromos={incluyePromos}
         />
       ) : (
         !sinNada && (
@@ -84,6 +87,13 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
       )}
 
       {respuesta.por_sucursal.length > 0 && (
+        <p className="-mt-3 px-1 text-xs text-muted">
+          Los precios son los de góndola que cada cadena informa a SEPA; la tienda online puede mostrar otros. Confirmá
+          el total antes de comprar.
+        </p>
+      )}
+
+      {respuesta.por_sucursal.length > 0 && (
         <RankingSucursales
           ranking={respuesta.por_sucursal}
           recomendadaId={recomendada?.sucursal.id ?? null}
@@ -96,6 +106,7 @@ export const ResultadoComparacion = forwardRef<HTMLHeadingElement, Props>(functi
           combinacion={combinacion}
           banderaRecomendada={recomendada?.sucursal.bandera ?? null}
           descripciones={descripciones}
+          incluyePromos={incluyePromos}
         />
       )}
 

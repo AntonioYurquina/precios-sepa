@@ -147,7 +147,14 @@ describe('construirRequestComparar', () => {
         { q: 'Yerba mate 1 kg', cantidad: 1 },
       ],
       localidad: 'Salta',
+      incluir_promos: true,
     });
+  });
+
+  it('manda incluir_promos siempre explícito (true por defecto, false si se pide)', () => {
+    expect(construirRequestComparar([leche]).incluir_promos).toBe(true);
+    expect(construirRequestComparar([leche], null, true).incluir_promos).toBe(true);
+    expect(construirRequestComparar([leche], null, false).incluir_promos).toBe(false);
   });
 
   it('usa localidad null cuando está vacía o ausente', () => {
@@ -162,6 +169,8 @@ describe('construirRequestComparar', () => {
     expect(firmaRequest(construirRequestComparar([{ ...leche, cantidad: 3 }], null))).not.toBe(a);
     expect(firmaRequest(construirRequestComparar([leche], 'Salta'))).not.toBe(a);
     expect(firmaRequest(construirRequestComparar([leche, yerba], null))).not.toBe(a);
+    expect(firmaRequest(construirRequestComparar([leche], null, false))).not.toBe(a);
+    expect(firmaRequest(construirRequestComparar([leche], null, true))).toBe(a);
   });
 });
 

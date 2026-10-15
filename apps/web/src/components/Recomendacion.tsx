@@ -8,6 +8,7 @@ import {
   type Recomendacion as RecomendacionApi,
   type ResultadoSucursal,
 } from '../api';
+import { AvisoPromos } from './AvisoPromos';
 import { IconoAlerta, IconoEtiqueta } from './icons';
 import { EnlaceExterno, Insignia } from './ui';
 
@@ -17,10 +18,12 @@ interface Props {
   fecha: string;
   /** Descripciones de los EAN que esta sucursal no tiene. */
   faltantes: string[];
+  /** La comparación incluyó promociones. */
+  incluyePromos: boolean;
 }
 
 /** Tarjeta principal: «Te conviene comprar en …». */
-export function Recomendacion({ resultado, recomendacion, fecha, faltantes }: Props) {
+export function Recomendacion({ resultado, recomendacion, fecha, faltantes, incluyePromos }: Props) {
   const { sucursal } = resultado;
   const ubicacion = ubicacionSucursal(sucursal);
   const url = urlSegura(sucursal.tienda_online_url);
@@ -74,6 +77,12 @@ export function Recomendacion({ resultado, recomendacion, fecha, faltantes }: Pr
         Tiene {resultado.items_encontrados} de {total} productos de tu lista
         {fecha ? ` · precios al ${formatFecha(fecha)}` : ''}.
       </p>
+
+      {incluyePromos && (
+        <div className="mt-3">
+          <AvisoPromos items={resultado.detalle} />
+        </div>
+      )}
 
       {faltantes.length > 0 && (
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn-fg">

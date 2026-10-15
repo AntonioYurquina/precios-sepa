@@ -8,3 +8,4 @@ export * from './lista';
 export * from './csv';
 export * from './copiar';
 export * from './resultado';
+export * from './promos';

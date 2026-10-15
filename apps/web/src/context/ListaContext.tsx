@@ -26,6 +26,7 @@ import { borrarStorage, escribirStorage, leerStorage } from '../lib/storage';
 
 const CLAVE_LISTA = 'preciosya:lista:v1';
 const CLAVE_LOCALIDAD = 'preciosya:localidad:v1';
+const CLAVE_PROMOS = 'preciosya:incluir-promos:v1';
 
 /** Última comparación hecha en esta sesión (no se persiste: los precios cambian a diario). */
 export interface ComparacionGuardada {
@@ -37,6 +38,8 @@ export interface ComparacionGuardada {
 interface ListaContextValue {
   items: Lista;
   localidad: string | null;
+  /** Comparar con promociones (default: sí). */
+  incluirPromos: boolean;
   comparacion: ComparacionGuardada | null;
   /** Suma el producto (si ya estaba, suma la cantidad). */
   agregar: (entrada: EntradaItem) => void;
@@ -49,6 +52,7 @@ interface ListaContextValue {
   aplicarResueltos: (respuesta: CompararResponse) => void;
   vaciar: () => void;
   setLocalidad: (localidad: string | null) => void;
+  setIncluirPromos: (incluir: boolean) => void;
   guardarComparacion: (comparacion: ComparacionGuardada | null) => void;
   /** Cantidad que hay en la lista de un EAN (0 si no está). */
   cantidadDeEan: (ean: string) => number;
@@ -59,6 +63,8 @@ const ListaContext = createContext<ListaContextValue | null>(null);
 export function ListaProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Lista>(() => deserializarLista(leerStorage(CLAVE_LISTA)));
   const [localidad, setLocalidadState] = useState<string | null>(() => leerStorage(CLAVE_LOCALIDAD) || null);
+  // Solo un «0» explícito lo apaga: cualquier otra cosa (o nada) deja las promos activadas.
+  const [incluirPromos, setIncluirPromosState] = useState<boolean>(() => leerStorage(CLAVE_PROMOS) !== '0');
   const [comparacion, setComparacion] = useState<ComparacionGuardada | null>(null);
 
   // Persistimos cada cambio. Si lo último que escribimos es lo que ya hay, no hacemos nada.
@@ -75,6 +81,10 @@ export function ListaProvider({ children }: { children: ReactNode }) {
     else borrarStorage(CLAVE_LOCALIDAD);
   }, [localidad]);
 
+  useEffect(() => {
+    escribirStorage(CLAVE_PROMOS, incluirPromos ? '1' : '0');
+  }, [incluirPromos]);
+
   // Si la lista se edita en otra pestaña, la reflejamos acá.
   useEffect(() => {
     const alCambiar = (evento: StorageEvent) => {
@@ -83,6 +93,8 @@ export function ListaProvider({ children }: { children: ReactNode }) {
         setItems(deserializarLista(evento.newValue));
       } else if (evento.key === CLAVE_LOCALIDAD) {
         setLocalidadState(evento.newValue || null);
+      } else if (evento.key === CLAVE_PROMOS) {
+        setIncluirPromosState(evento.newValue !== '0');
       }
     };
     window.addEventListener('storage', alCambiar);
@@ -110,6 +122,7 @@ export function ListaProvider({ children }: { children: ReactNode }) {
     setComparacion(null);
   }, []);
   const setLocalidad = useCallback((valor: string | null) => setLocalidadState(valor?.trim() || null), []);
+  const setIncluirPromos = useCallback((incluir: boolean) => setIncluirPromosState(incluir), []);
 
   const cantidadDeEan = useCallback(
     (ean: string) => items.find((i) => claveItem(i) === `ean:${ean}`)?.cantidad ?? 0,
@@ -120,6 +133,7 @@ export function ListaProvider({ children }: { children: ReactNode }) {
     () => ({
       items,
       localidad,
+      incluirPromos,
       comparacion,
       agregar,
       quitar,
@@ -129,12 +143,14 @@ export function ListaProvider({ children }: { children: ReactNode }) {
       aplicarResueltos,
       vaciar,
       setLocalidad,
+      setIncluirPromos,
       guardarComparacion: setComparacion,
       cantidadDeEan,
     }),
     [
       items,
       localidad,
+      incluirPromos,
       comparacion,
       agregar,
       quitar,
@@ -144,6 +160,7 @@ export function ListaProvider({ children }: { children: ReactNode }) {
       aplicarResueltos,
       vaciar,
       setLocalidad,
+      setIncluirPromos,
       cantidadDeEan,
     ],
   );

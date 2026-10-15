@@ -17,6 +17,7 @@ import {
 } from '../api';
 import { IconoAlerta, IconoReintentar } from '../components/icons';
 import { ImportarCsv } from '../components/ImportarCsv';
+import { Interruptor } from '../components/Interruptor';
 import { ListaEditable } from '../components/ListaEditable';
 import { ResultadoComparacion } from '../components/ResultadoComparacion';
 import { SelectorLocalidad } from '../components/SelectorLocalidad';
@@ -26,7 +27,8 @@ import { useTitulo } from '../hooks/useTitulo';
 
 export function MiLista() {
   useTitulo('Mi lista');
-  const { items, localidad, comparacion, guardarComparacion, reemplazarLista, aplicarResueltos } = useLista();
+  const { items, localidad, incluirPromos, setIncluirPromos, comparacion, guardarComparacion, reemplazarLista, aplicarResueltos } =
+    useLista();
   const [comparando, setComparando] = useState(false);
   const [errorComparar, setErrorComparar] = useState<string | null>(null);
 
@@ -44,7 +46,7 @@ export function MiLista() {
       const ac = new AbortController();
       controlador.current = ac;
 
-      const request = construirRequestComparar(lista, localidad);
+      const request = construirRequestComparar(lista, localidad, incluirPromos);
       setComparando(true);
       setErrorComparar(null);
       try {
@@ -60,7 +62,7 @@ export function MiLista() {
         if (!ac.signal.aborted) setComparando(false);
       }
     },
-    [localidad, guardarComparacion, aplicarResueltos],
+    [localidad, incluirPromos, guardarComparacion, aplicarResueltos],
   );
 
   // Cuando llega un resultado nuevo, lo traemos a la vista y movemos el foco ahí (lectores de pantalla).
@@ -74,7 +76,10 @@ export function MiLista() {
     titulo.scrollIntoView({ behavior: reducido ? 'auto' : 'smooth', block: 'start' });
   }, [comparacion]);
 
-  const firmaActual = useMemo(() => firmaRequest(construirRequestComparar(items, localidad)), [items, localidad]);
+  const firmaActual = useMemo(
+    () => firmaRequest(construirRequestComparar(items, localidad, incluirPromos)),
+    [items, localidad, incluirPromos],
+  );
   const desactualizada = comparacion !== null && comparacion.firma !== firmaActual;
 
   const aplicarAmbiguos = (elecciones: { ambiguo: ItemAmbiguo; candidato: Candidato }[]) => {
@@ -106,6 +111,12 @@ export function MiLista() {
 
       <Tarjeta className="space-y-4 p-4">
         <SelectorLocalidad ayuda="Si lo dejás vacío, comparamos todas las sucursales de la provincia." />
+        <Interruptor
+          activado={incluirPromos}
+          onCambio={setIncluirPromos}
+          etiqueta="Incluir promociones"
+          ayuda="Las promos pueden tener condiciones o vencer pronto. Sin ellas se compara con precio de lista."
+        />
         <Boton
           variante="primario"
           tamano="lg"
@@ -151,7 +162,7 @@ export function MiLista() {
             >
               <p className="flex items-start gap-2">
                 <IconoAlerta className="mt-0.5 shrink-0" width={18} height={18} />
-                Cambiaste la lista o la localidad: este resultado quedó viejo.
+                Cambiaste la lista, la localidad o las promociones: este resultado quedó viejo.
               </p>
               {items.length > 0 && (
                 <Boton variante="secundario" tamano="sm" disabled={comparando} onClick={() => void comparar(items)}>

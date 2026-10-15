@@ -153,10 +153,14 @@ export function completarDescripciones(lista: Lista, resueltos: readonly ItemRes
   return cambio ? nueva : lista;
 }
 
-/** Arma el body de `POST /listas/comparar`: manda `ean` si el ítem lo tiene y `q` si no. */
+/**
+ * Arma el body de `POST /listas/comparar`: manda `ean` si el ítem lo tiene y `q` si no.
+ * `incluir_promos` va siempre explícito (default: con promociones).
+ */
 export function construirRequestComparar(
   lista: Lista,
   localidad?: string | null,
+  incluirPromos = true,
 ): CompararRequest {
   const items: ItemRequest[] = lista.map((item) =>
     item.ean
@@ -164,13 +168,14 @@ export function construirRequestComparar(
       : { q: item.descripcion, cantidad: item.cantidad },
   );
   const loc = localidad?.trim();
-  return { items, localidad: loc ? loc : null };
+  return { items, localidad: loc ? loc : null, incluir_promos: incluirPromos };
 }
 
 /** Firma estable de un request: sirve para saber si la lista cambió desde la última comparación. */
 export function firmaRequest(request: CompararRequest): string {
   return JSON.stringify([
     request.localidad,
+    request.incluir_promos,
     request.items.map((i) => [i.ean ?? null, i.q ? normalizarTexto(i.q) : null, i.cantidad]),
   ]);
 }

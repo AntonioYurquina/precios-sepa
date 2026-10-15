@@ -10,7 +10,9 @@ import {
 } from '../api';
 import { copiarAlPortapapeles } from '../lib/portapapeles';
 import { useAvisoTemporal } from '../hooks/useAvisoTemporal';
+import { AvisoPromos } from './AvisoPromos';
 import { IconoAlerta, IconoCheck, IconoCopiar } from './icons';
+import { PromoDetalle } from './PromoDetalle';
 import { Boton, EnlaceExterno, Insignia, Tarjeta } from './ui';
 
 interface Props {
@@ -18,6 +20,8 @@ interface Props {
   /** Bandera de la sucursal recomendada (para el texto de ahorro). */
   banderaRecomendada: string | null;
   descripciones: Map<string, string>;
+  /** La comparación incluyó promociones. */
+  incluyePromos: boolean;
 }
 
 function GrupoDeBandera({ grupo }: { grupo: GrupoBandera }) {
@@ -65,6 +69,7 @@ function GrupoDeBandera({ grupo }: { grupo: GrupoBandera }) {
                     </Insignia>
                   )}
                 </p>
+                {it.es_promo && <PromoDetalle desc={it.promo_desc} hasta={it.promo_hasta} />}
               </div>
               <p className="tabular shrink-0 font-semibold">{formatPrecio(it.subtotal)}</p>
             </li>
@@ -109,8 +114,9 @@ function GrupoDeBandera({ grupo }: { grupo: GrupoBandera }) {
 }
 
 /** «Mejor combinación»: cada producto en la bandera más barata, agrupado por bandera. */
-export function MejorCombinacion({ combinacion, banderaRecomendada, descripciones }: Props) {
+export function MejorCombinacion({ combinacion, banderaRecomendada, descripciones, incluyePromos }: Props) {
   const ahorro = ahorroSignificativo(combinacion.ahorro_vs_recomendada);
+  const todosLosItems = combinacion.por_bandera.flatMap((g) => g.items);
 
   return (
     <section aria-labelledby="titulo-combinacion" className="space-y-3">
@@ -130,12 +136,14 @@ export function MejorCombinacion({ combinacion, banderaRecomendada, descripcione
           <p className="tabular text-3xl font-extrabold leading-none text-fg">{formatPrecio(combinacion.total)}</p>
         </div>
         {ahorro !== null && (
-          <Insignia tono="solida" className="px-3 py-1 text-sm">
+          <span className="mt-2 inline-block max-w-full rounded-2xl bg-brand px-3 py-1 text-sm font-semibold text-brand-fg">
             Ahorrás {formatPrecio(ahorro)} más
             {banderaRecomendada ? ` que comprando todo en ${banderaRecomendada}` : ' que en la sucursal recomendada'}
-          </Insignia>
+          </span>
         )}
       </Tarjeta>
+
+      {incluyePromos && <AvisoPromos items={todosLosItems} />}
 
       <ul className="space-y-3">
         {combinacion.por_bandera.map((g) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCantidad, formatFecha, formatPrecio, pluralizar } from './format';
+import { formatCantidad, formatFecha, formatFechaCorta, formatPrecio, pluralizar } from './format';
 
 /** Intl usa espacios no separables; los unificamos para comparar. */
 const plano = (s: string) => s.replace(/[  ]/g, ' ');
@@ -44,5 +44,17 @@ describe('pluralizar', () => {
     expect(pluralizar(1, 'producto', 'productos')).toBe('1 producto');
     expect(pluralizar(3, 'producto', 'productos')).toBe('3 productos');
     expect(pluralizar(0, 'producto', 'productos')).toBe('0 productos');
+  });
+});
+
+describe('formatFechaCorta', () => {
+  it('pasa de ISO a dd/mm', () => {
+    expect(formatFechaCorta('2026-10-18')).toBe('18/10');
+    expect(formatFechaCorta('2026-01-05T10:00:00')).toBe('05/01');
+  });
+  it('tolera vacíos y textos raros', () => {
+    expect(formatFechaCorta(null)).toBe('');
+    expect(formatFechaCorta(undefined)).toBe('');
+    expect(formatFechaCorta('pronto')).toBe('pronto');
   });
 });

@@ -8,6 +8,7 @@ import {
   type ResultadoSucursal,
 } from '../api';
 import { IconoChevron } from './icons';
+import { PromoDetalle } from './PromoDetalle';
 import { cx, EnlaceExterno, Insignia, Tarjeta } from './ui';
 
 const VISIBLES = 5;
@@ -95,6 +96,7 @@ function FilaSucursal({
                             </Insignia>
                           )}
                         </p>
+                        {d.es_promo && <PromoDetalle desc={d.promo_desc} hasta={d.promo_hasta} />}
                       </div>
                       <p className="tabular shrink-0 font-semibold">{formatPrecio(d.subtotal)}</p>
                     </li>

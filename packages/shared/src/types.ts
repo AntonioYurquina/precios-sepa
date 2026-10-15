@@ -73,6 +73,10 @@ export interface PrecioSucursal {
   promo1_desc: string | null;
   precio_promo2: number | null;
   promo2_desc: string | null;
+  /** Fecha ISO hasta la que vale la promo 1 (si el SEPA la informa). */
+  promo1_hasta?: string | null;
+  /** Fecha ISO hasta la que vale la promo 2 (si el SEPA la informa). */
+  promo2_hasta?: string | null;
   /** Mínimo entre precio de lista y promos. */
   mejor_precio: number;
   es_promo: boolean;
@@ -92,6 +96,8 @@ export interface ItemRequest {
 export interface CompararRequest {
   items: ItemRequest[];
   localidad: string | null;
+  /** Si es false se compara con precio de lista (sin promociones). Se manda siempre explícito. */
+  incluir_promos: boolean;
 }
 
 export interface ItemResuelto {
@@ -129,7 +135,15 @@ export interface SucursalComparada {
   tienda_online_url?: string | null;
 }
 
-export interface DetalleItemSucursal {
+/** Datos de la promoción usada para un precio (si el precio usado es de promo). */
+export interface DatosPromo {
+  /** Leyenda de la promo tal como la informa la cadena (puede traer condiciones y vigencia). */
+  promo_desc?: string | null;
+  /** Fecha ISO hasta la que vale la promo. */
+  promo_hasta?: string | null;
+}
+
+export interface DetalleItemSucursal extends DatosPromo {
   ean: string;
   descripcion: string;
   cantidad: number;
@@ -153,7 +167,7 @@ export interface Recomendacion {
   ahorro_vs_mas_cara: number | null;
 }
 
-export interface ItemCombinacion {
+export interface ItemCombinacion extends DatosPromo {
   ean: string;
   descripcion: string;
   cantidad: number;
@@ -180,6 +194,8 @@ export interface MejorCombinacion {
 
 export interface CompararResponse {
   fecha: string;
+  /** Si la comparación incluyó promociones (eco del request; ausente en APIs viejas = true). */
+  incluir_promos?: boolean;
   resueltos: ItemResuelto[];
   ambiguos: ItemAmbiguo[];
   no_encontrados: ItemNoEncontrado[];

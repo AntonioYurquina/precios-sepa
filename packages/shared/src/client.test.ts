@@ -77,8 +77,20 @@ describe('createApiClient', () => {
     expect(url).toBe('http://api.test/listas/comparar');
     expect(init?.method).toBe('POST');
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
-    expect(JSON.parse(init?.body as string)).toEqual({ items: [{ ean: '111', cantidad: 2 }], localidad: 'Salta' });
+    expect(JSON.parse(init?.body as string)).toEqual({
+      items: [{ ean: '111', cantidad: 2 }],
+      localidad: 'Salta',
+      incluir_promos: true,
+    });
     expect(r.por_sucursal).toHaveLength(2);
+  });
+
+  it('compararLista manda incluir_promos=false explícito y conserva el eco de la respuesta', async () => {
+    const { api, fetchMock } = clienteCon(json({ ...respuestaEjemplo(), incluir_promos: false }));
+    const request = construirRequestComparar([{ ean: '111', descripcion: 'Leche', cantidad: 1 }], null, false);
+    const r = await api.compararLista(request);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]?.body as string).incluir_promos).toBe(false);
+    expect(r.incluir_promos).toBe(false);
   });
 
   it('usa el fetch global cuando no se inyecta uno', async () => {
@@ -109,7 +121,9 @@ describe('manejo de errores', () => {
     const { api } = clienteCon(
       json({ detail: [{ loc: ['body', 'items', 0, 'cantidad'], msg: 'Input should be greater than 0', type: 'x' }] }, 422),
     );
-    const error = (await api.compararLista({ items: [], localidad: null }).catch((e: unknown) => e)) as ApiError;
+    const error = (await api
+      .compararLista({ items: [], localidad: null, incluir_promos: true })
+      .catch((e: unknown) => e)) as ApiError;
     expect(error.message).toBe('cantidad: Input should be greater than 0');
     expect(error.status).toBe(422);
   });
@@ -170,5 +184,26 @@ describe('normalizarComparacion', () => {
     expect(r.mejor_combinacion?.items_faltantes).toEqual([]);
     expect(r.mejor_combinacion?.por_bandera[0]?.items).toEqual([]);
     expect(r.mejor_combinacion?.por_bandera[0]?.tienda_online_url).toBeNull();
+  });
+
+  it('completa promo_desc y promo_hasta con null en los ítems cuando la API no los manda', () => {
+    const vieja = respuestaEjemplo();
+    const r = normalizarComparacion(vieja);
+    expect(r.por_sucursal[0]?.detalle[0]).toMatchObject({ promo_desc: null, promo_hasta: null });
+    expect(r.mejor_combinacion?.por_bandera[0]?.items[0]).toMatchObject({ promo_desc: null, promo_hasta: null });
+    expect(r.incluir_promos).toBeUndefined();
+  });
+
+  it('conserva promo_desc, promo_hasta e incluir_promos cuando la API los manda', () => {
+    const nueva = respuestaEjemplo();
+    nueva.incluir_promos = true;
+    nueva.por_sucursal[0]!.detalle[1]!.promo_desc = '20% de descuento - Vigencia: Hasta el 18/10/2026';
+    nueva.por_sucursal[0]!.detalle[1]!.promo_hasta = '2026-10-18';
+    const r = normalizarComparacion(nueva);
+    expect(r.incluir_promos).toBe(true);
+    expect(r.por_sucursal[0]?.detalle[1]).toMatchObject({
+      promo_desc: '20% de descuento - Vigencia: Hasta el 18/10/2026',
+      promo_hasta: '2026-10-18',
+    });
   });
 });

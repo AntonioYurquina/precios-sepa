@@ -66,13 +66,18 @@ function construirQuery(params: Query): string {
 export function normalizarComparacion(cruda: Partial<CompararResponse>): CompararResponse {
   return {
     fecha: cruda.fecha ?? '',
+    incluir_promos: cruda.incluir_promos,
     resueltos: cruda.resueltos ?? [],
     ambiguos: (cruda.ambiguos ?? []).map((a) => ({ ...a, candidatos: a.candidatos ?? [] })),
     no_encontrados: cruda.no_encontrados ?? [],
     por_sucursal: (cruda.por_sucursal ?? []).map((s) => ({
       ...s,
       items_faltantes: s.items_faltantes ?? [],
-      detalle: s.detalle ?? [],
+      detalle: (s.detalle ?? []).map((d) => ({
+        ...d,
+        promo_desc: d.promo_desc ?? null,
+        promo_hasta: d.promo_hasta ?? null,
+      })),
     })),
     recomendacion: cruda.recomendacion ?? null,
     mejor_combinacion: cruda.mejor_combinacion
@@ -82,7 +87,11 @@ export function normalizarComparacion(cruda: Partial<CompararResponse>): Compara
           por_bandera: (cruda.mejor_combinacion.por_bandera ?? []).map((g) => ({
             ...g,
             tienda_online_url: g.tienda_online_url ?? null,
-            items: g.items ?? [],
+            items: (g.items ?? []).map((i) => ({
+              ...i,
+              promo_desc: i.promo_desc ?? null,
+              promo_hasta: i.promo_hasta ?? null,
+            })),
           })),
         }
       : null,
