@@ -1,0 +1,15 @@
+/data/*
+!/data/.gitkeep
+.env
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.vite/
+*.tsbuildinfo
+.DS_Store
