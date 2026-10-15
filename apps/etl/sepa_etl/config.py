@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
@@ -40,3 +41,28 @@ def data_dir() -> Path:
     destino = Path(os.environ.get("SEPA_DATA_DIR", REPO_ROOT / "data"))
     destino.mkdir(parents=True, exist_ok=True)
     return destino
+
+
+def _entero_env(nombre: str, defecto: int) -> int:
+    """Entero >= 0 desde el entorno; si falta o viene mal, el valor por defecto."""
+    bruto = os.environ.get(nombre, "").strip()
+    if not bruto:
+        return defecto
+    try:
+        valor = int(bruto)
+        if valor < 0:
+            raise ValueError(bruto)
+        return valor
+    except ValueError:
+        logging.getLogger("sepa_etl").warning("%s=%r no es un entero >= 0; se usa %d", nombre, bruto, defecto)
+        return defecto
+
+
+def conservar_dias() -> int:
+    """Fechas de precios que se conservan: 1 = solo la más nueva (los precios se «pisan»), 0 = no purgar."""
+    return _entero_env("SEPA_CONSERVAR_DIAS", 1)
+
+
+def conservar_zips() -> int:
+    """ZIPs descargados que se dejan en `data/` (los más nuevos); 0 = no borrar ninguno."""
+    return _entero_env("SEPA_CONSERVAR_ZIPS", 2)

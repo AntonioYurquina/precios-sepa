@@ -56,7 +56,10 @@ CREATE TABLE etl_runs (
   fecha_datos   DATE,
   recurso_url   TEXT,
   filas_precios INT,
-  estado        TEXT,            -- ok | error
+  estado        TEXT,            -- en_curso | ok | error | interrumpida
   detalle       TEXT,
-  creado_en     TIMESTAMPTZ DEFAULT now()
+  creado_en     TIMESTAMPTZ DEFAULT now(),
+  origen        TEXT,            -- quién la disparó: manual, programada, cli...
+  finalizado_en TIMESTAMPTZ      -- NULL mientras está en curso
 );
+-- Las bases creadas antes de estas dos columnas se migran solas (sepa_etl.pipeline.asegurar_esquema).

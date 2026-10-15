@@ -215,6 +215,23 @@ def _miembros_de(zf: zipfile.ZipFile, prefijo: str | None = None) -> dict[str, s
     return encontrados
 
 
+def _subzips(externo: zipfile.ZipFile) -> list[str]:
+    return sorted(n for n in externo.namelist() if n.lower().endswith(".zip") and not n.endswith("/"))
+
+
+def _carpetas(externo: zipfile.ZipFile) -> list[str]:
+    return sorted({str(Path(i.filename).parent) for i in externo.infolist() if not i.is_dir()})
+
+
+def contar_cadenas(zip_path: Path) -> int:
+    """Cuántas cadenas va a entregar `iter_cadenas` (para mostrar el avance)."""
+    with zipfile.ZipFile(zip_path) as externo:
+        anidados = _subzips(externo)
+        if anidados:
+            return len(anidados)
+        return sum(1 for carpeta in _carpetas(externo) if _miembros_de(externo, carpeta))
+
+
 def iter_cadenas(zip_path: Path, tmp_dir: Path | None = None) -> Iterator[Cadena]:
     """Itera las cadenas del ZIP diario.
 
@@ -223,7 +240,7 @@ def iter_cadenas(zip_path: Path, tmp_dir: Path | None = None) -> Iterator[Cadena
     archivo temporal en disco (no en memoria); el archivo vive mientras el consumidor procesa la cadena.
     """
     with zipfile.ZipFile(zip_path) as externo:
-        anidados = sorted(n for n in externo.namelist() if n.lower().endswith(".zip") and not n.endswith("/"))
+        anidados = _subzips(externo)
         if anidados:
             for nombre in anidados:
                 try:
@@ -236,8 +253,7 @@ def iter_cadenas(zip_path: Path, tmp_dir: Path | None = None) -> Iterator[Cadena
                 except (zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:
                     yield Cadena(nombre=nombre, error=f"{type(exc).__name__}: {exc}")
             return
-        carpetas = sorted({str(Path(i.filename).parent) for i in externo.infolist() if not i.is_dir()})
-        for carpeta in carpetas:
+        for carpeta in _carpetas(externo):
             miembros = _miembros_de(externo, carpeta)
             if miembros:
                 yield Cadena(nombre=carpeta if carpeta != "." else zip_path.name, zf=externo, miembros=miembros)

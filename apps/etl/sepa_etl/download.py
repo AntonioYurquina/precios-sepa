@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -16,6 +18,8 @@ from urllib3.util.retry import Retry
 
 CKAN_URL = "https://datos.produccion.gob.ar/api/3/action/package_show?id=sepa-precios"
 USER_AGENT = "precios-sepa-etl/0.1 (+https://datos.produccion.gob.ar/dataset/sepa-precios)"
+
+log = logging.getLogger("sepa_etl")
 
 
 @dataclass(frozen=True)
@@ -104,7 +108,17 @@ def _barra(descargado: int, total: int | None, inicio: float) -> str:
     return f"{mb:7.1f} MB  {velocidad:5.1f} MB/s"
 
 
-def descargar(recurso: Recurso, data_dir: Path, sesion: requests.Session | None = None) -> Path:
+def descargar(
+    recurso: Recurso,
+    data_dir: Path,
+    sesion: requests.Session | None = None,
+    progreso: Callable[[int, int | None], None] | None = None,
+) -> Path:
+    """Descarga el recurso a `data_dir` (si ya está completo, lo reusa).
+
+    `progreso(bytes_descargados, bytes_totales)` se llama por cada bloque; el total puede ser None. No se llama
+    si el archivo ya estaba descargado.
+    """
     sesion = sesion or nueva_sesion()
     destino = ruta_destino(recurso, data_dir)
     meta = leer_meta(destino)
@@ -127,6 +141,8 @@ def descargar(recurso: Recurso, data_dir: Path, sesion: requests.Session | None 
             for bloque in resp.iter_content(chunk_size=1 << 20):
                 fh.write(bloque)
                 descargado += len(bloque)
+                if progreso:
+                    progreso(descargado, total)
                 ahora = time.monotonic()
                 if ahora - ultimo_print >= 0.5:
                     ultimo_print = ahora
@@ -154,3 +170,27 @@ def descargar(recurso: Recurso, data_dir: Path, sesion: requests.Session | None 
         encoding="utf-8",
     )
     return destino
+
+
+def podar_zips(data_dir: Path, conservar: int, proteger: Path | None = None) -> list[Path]:
+    """Deja en `data_dir` solo los `conservar` ZIPs más nuevos (con su `.meta.json`); `proteger` nunca se borra.
+
+    `conservar <= 0` no borra nada. Devuelve los ZIPs eliminados.
+    """
+    if conservar <= 0:
+        return []
+    zips = sorted(data_dir.glob("*.zip"), key=lambda z: z.stat().st_mtime, reverse=True)
+    borrados = []
+    for viejo in zips[conservar:]:
+        if proteger is not None and viejo.resolve() == proteger.resolve():
+            continue
+        try:
+            viejo.unlink()
+            ruta_meta(viejo).unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("No se pudo borrar %s: %s", viejo.name, exc)
+            continue
+        borrados.append(viejo)
+    if borrados:
+        log.info("ZIPs viejos borrados de %s: %s", data_dir, ", ".join(z.name for z in borrados))
+    return borrados
