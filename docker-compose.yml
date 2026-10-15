@@ -1,8 +1,17 @@
 name: precios-sepa
 
+# Rotación de logs (sin esto el json-file crece sin tope en un servidor que queda corriendo meses).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sepa}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sepa}
@@ -19,16 +28,49 @@ services:
       retries: 12
 
   api:
-    build: ./apps/api
+    # Contexto en la raíz: la imagen copia apps/etl (la API dispara el ETL) y apps/api.
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    init: true # tini como PID 1: reenvía señales y cosecha procesos hijos del ETL
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sepa}:${POSTGRES_PASSWORD:-sepa}@db:5432/${POSTGRES_DB:-sepa}
       SEPA_PROVINCIA: ${SEPA_PROVINCIA:-salta}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      # Sección /admin/*: sin ADMIN_TOKEN queda deshabilitada.
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Actualización diaria de precios (dentro del proceso de la API).
+      ACTUALIZACION_AUTOMATICA: ${ACTUALIZACION_AUTOMATICA:-true}
+      SEPA_HORA_ACTUALIZACION: ${SEPA_HORA_ACTUALIZACION:-13:30}
+      SEPA_TZ: ${SEPA_TZ:-America/Argentina/Salta}
+      SEPA_REINTENTO_MIN: ${SEPA_REINTENTO_MIN:-30}
+      SEPA_SCHEDULER_TICK_S: ${SEPA_SCHEDULER_TICK_S:-300}
+      # Retención: fechas de precios que se conservan y ZIPs que quedan en disco.
+      SEPA_CONSERVAR_DIAS: ${SEPA_CONSERVAR_DIAS:-1}
+      SEPA_CONSERVAR_ZIPS: ${SEPA_CONSERVAR_ZIPS:-2}
+      # Dónde deja el ETL los ZIPs descargados (volumen sepa-data).
+      SEPA_DATA_DIR: /data
+    volumes:
+      - sepa-data:/data
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
+    healthcheck:
+      # La imagen slim no trae curl: alcanza con la stdlib de Python.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   pgdata:
+  sepa-data:
