@@ -14,7 +14,7 @@
 
 *PMBOK 6: 4.1 Desarrollar el acta (Integración, Inicio). PMBOK 7: dominios Interesados y Planificación.*
 
-**Propósito y justificación.** Convertir PreciosYa de MVP web gratuito en una app móvil (Android e iOS) por suscripción, para Salta primero. El MVP ya prueba el valor: con la lista de ejemplo, la mejor combinación baja de $125.928 a $108.295 (−14 %) con promos. Falta lo que una web no da: escáner, lista sincronizada, alertas y cobro recurrente. Un fundador único necesita un plan con puntos de salida baratos si la demanda no aparece.
+**Propósito y justificación.** Convertir PreciosYa de MVP web gratuito en una app móvil (Android e iOS) por suscripción, para Salta primero. El MVP ya prueba el valor: con la lista de ejemplo, la mejor combinación baja de $125.928 a $109.595 (−13 %) con promos. Falta lo que una web no da: escáner, lista sincronizada, alertas y cobro recurrente. Un fundador único necesita un plan con puntos de salida baratos si la demanda no aparece.
 
 **Objetivos SMART y criterios de éxito**
 

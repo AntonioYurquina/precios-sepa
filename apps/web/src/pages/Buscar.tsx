@@ -259,7 +259,7 @@ export function Buscar() {
                 </div>
               </div>
 
-              <ul className={'grid gap-3 transition-opacity lg:grid-cols-2 ' + (cargando ? 'opacity-70' : '')}>
+              <ul className={'grid grid-cols-1 gap-3 transition-opacity lg:grid-cols-2 ' + (cargando ? 'opacity-70' : '')}>
                 {visibles.map((p) => (
                   <ResultadoProducto key={p.ean} producto={p} />
                 ))}

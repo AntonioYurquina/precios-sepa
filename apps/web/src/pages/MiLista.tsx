@@ -140,13 +140,13 @@ export function MiLista() {
   const textoBoton = comparando ? 'Comparando…' : cantidad > 0 ? `Comparar · ${pluralizar(cantidad, 'producto', 'productos')}` : 'Comparar';
 
   return (
-    <div className="pb-24 lg:relative lg:left-1/2 lg:w-[min(1080px,calc(100vw-3rem))] lg:-translate-x-1/2 lg:pb-0">
+    <div className="pb-32 lg:pb-0">
       <Titulo subtitulo="Cargá lo que compraste este mes y te decimos en qué súper te conviene hacerlo.">
         Mi lista
       </Titulo>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {cantidad === 0 && <Onboarding />}
 
           <section aria-labelledby="paso-lista" className="space-y-3">
@@ -173,7 +173,7 @@ export function MiLista() {
           </section>
 
           {/* Móvil: barra fija abajo. Escritorio: botón al final de la columna. */}
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          <div className="barra-fija p-3 lg:p-0">
             <div className="mx-auto max-w-[640px] lg:max-w-none">
               <Boton
                 variante="primario"

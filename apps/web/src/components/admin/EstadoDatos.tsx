@@ -102,7 +102,11 @@ export function EstadoDatos({ estado, ahora }: { estado: EstadoAdmin; ahora: num
       <div className="mt-4 border-t border-line pt-4 text-sm">
         <p>{describirProgramacion(programacion, ahora)}</p>
         <p className="mt-1 text-muted">
-          Se conservan los datos de los últimos {politica.conservar_dias} días.
+          {politica.conservar_dias === 0
+            ? 'Se conservan todas las fechas de precios (sin purga).'
+            : politica.conservar_dias === 1
+              ? 'Cada actualización reemplaza los precios anteriores: solo se conserva el día más reciente.'
+              : `Se conservan los precios de los últimos ${politica.conservar_dias} días.`}
         </p>
       </div>
     </Tarjeta>

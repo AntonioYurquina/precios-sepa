@@ -90,7 +90,7 @@ Tamaños **[S]** como % del SAM, no excluyentes; validar con el Censo 2022.
 | Promesa medible | Métrica | Línea de base |
 | --- | --- | --- |
 | 1. Resultado rápido | Tiempo hasta el ranking de sucursales para una lista completa | 1,6 s de cómputo para 500 ítems (medido); falta medir de punta a punta en móvil |
-| 2. Ahorro explicado en pesos | Diferencia entre cadena única y recomendada, y entre cadena única y combinación | Un caso de 14 productos: $138.809 en la mejor cadena única vs. $125.928 (−9 %) sin promos o $108.295 (−22 %) con promos |
+| 2. Ahorro explicado en pesos | Diferencia entre cadena única y recomendada, y entre cadena única y combinación | Un caso de 14 productos: $138.809 en la mejor cadena única vs. $125.928 (−9 %) sin promos o $109.595 (−21 %) con promos |
 | 3. Transparencia | % de ítems encontrados; promos con condición y vencimiento | 11.234 de 39.930 productos están en 2+ cadenas (28 %) |
 
 ### 4.3 Diferenciales y defendibilidad
@@ -109,7 +109,7 @@ El foso real es la **calidad de la recomendación y el hábito mensual** (lista 
 ### 4.4 Qué NO prometer
 
 - **«El precio final que vas a pagar».** SEPA publica precios de góndola informados por cada cadena y la tienda online puede diferir. Promesa correcta: *«te decimos dónde conviene mirar; confirmá el total antes de comprar»*.
-- **«Ahorrás 22 %».** Es un caso de 14 productos. Mostrar el ahorro de cada lista, nunca un promedio sin respaldo.
+- **«Ahorrás 21 %».** Es un caso de 14 productos. Mostrar el ahorro de cada lista, nunca un promedio sin respaldo.
 - **Promos comparables entre cadenas.** Vea, Jumbo y Changomás no informan promos: pueden parecer más caras solo por no declararlas.
 - **Stock en tiempo real ni descuentos por billetera o banco** que SEPA no recoja.
 - **Cobertura total.** En Salta hay 6 cadenas y 43 sucursales; no hay almacenes, mayoristas ni ferias.

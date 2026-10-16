@@ -14,7 +14,7 @@ export function ResultadoProducto({ producto }: { producto: ProductoResumen }) {
   const precio = producto.mejor_precio;
 
   return (
-    <li className="flex items-stretch gap-2">
+    <li className="flex min-w-0 items-stretch gap-2">
       <Tarjeta className="min-w-0 flex-1 transition-[border-color,box-shadow] hover:border-brand hover:shadow-pop">
         <Link
           to={`/producto/${encodeURIComponent(producto.ean)}`}
@@ -41,11 +41,11 @@ export function ResultadoProducto({ producto }: { producto: ProductoResumen }) {
             {detalle && <p className="mt-0.5 truncate text-sm text-muted">{detalle}</p>}
           </div>
 
-          <div className="shrink-0 text-right">
+          <div className="min-w-0 max-w-[46%] shrink-0 text-right">
             {precio ? (
               <>
                 <p className="tabular text-lg font-extrabold leading-tight">{formatPrecio(precio.precio)}</p>
-                <p className="text-xs text-muted">en {nombreCadena(precio.bandera)}</p>
+                <p className="break-words text-xs text-muted">en {nombreCadena(precio.bandera)}</p>
                 {precio.es_promo && (
                   <Insignia tono="promo" className="mt-1">
                     Promo

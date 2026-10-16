@@ -41,7 +41,7 @@ El tope de 10 es deliberado: la lista medida (14 productos) ya es el caso «wow�
 | Anual | **23.900** | 15,93 | = 8 meses (33 % de descuento) |
 | Familiar | 4.990/mes · 39.900/año | 3,33 · 26,60 | Fase 2 |
 
-**Ancla de valor.** Con la lista de 14 productos (15/10/2026), la mejor combinación ahorra **$12.881** sin promos (−9 %) y **$30.514** con promos (−22 %) frente a la mejor cadena única. El mensual cuesta **9,8 %** del ahorro con promos (el default de la app) y 23 % del ahorro sin promos. Regla: el mensual no supera el 10 % del ahorro mediano medido en la app con promos. Como el ahorro se mide en pesos de góndola, sube con la inflación y el porcentaje se sostiene si el precio sigue al IPC. Las listas reales de 40+ productos deberían ahorrar más (a medir en beta).
+**Ancla de valor.** Con la lista de 14 productos (15/10/2026), la mejor combinación ahorra **$12.881** sin promos (−9 %) y **$29.214** con promos (−21 %) frente a la mejor cadena única. El mensual cuesta **10,2 %** del ahorro con promos (el default de la app) y 23 % del ahorro sin promos. Regla: el mensual no supera el 10 % del ahorro mediano medido en la app con promos. Como el ahorro se mide en pesos de góndola, sube con la inflación y el porcentaje se sostiene si el precio sigue al IPC. Las listas reales de 40+ productos deberían ahorrar más (a medir en beta).
 
 **Regla de indexación (trimestral):** `ARS_nuevo = redondeo a …90 de max( ARS_actual × (1 + IPC acumulado INDEC del trimestre) ; US$1,80 × TC vendedor BNA )`. Piso en dólares para que una devaluación mayor que el IPC no te licúe contra costos en USD. Antes de subir a suscriptores existentes, verificar las reglas de aviso/consentimiento de Google y Apple (Incierto).
 
@@ -90,7 +90,7 @@ Recomendación de cobro: Android primero con Play Billing vía RevenueCat; Premi
 
 ### 6.1 Posicionamiento y mensaje
 
-Posicionamiento: **«tu lista del mes, en el súper que más te conviene»**, no «otro comparador». Mensaje principal: *«En una lista de 14 productos en Salta, combinar cadenas ahorra 9 % sin promos y hasta 22 % con promos»* (dato medido, con la aclaración honesta: precios de góndola SEPA, confirmá en la tienda). Activo propio: **«carrito de Salta del día»** y «promos que vencen esta semana», generados de la base sin costo marginal.
+Posicionamiento: **«tu lista del mes, en el súper que más te conviene»**, no «otro comparador». Mensaje principal: *«En una lista de 14 productos en Salta, combinar cadenas ahorra 9 % sin promos y hasta 21 % con promos»* (dato medido, con la aclaración honesta: precios de góndola SEPA, confirmá en la tienda). Activo propio: **«carrito de Salta del día»** y «promos que vencen esta semana», generados de la base sin costo marginal.
 
 ### 6.2 Canales priorizados
 
