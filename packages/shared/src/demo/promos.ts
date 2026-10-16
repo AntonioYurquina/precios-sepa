@@ -24,8 +24,23 @@ export const MAX_UNIDADES_PROMO = 99;
 
 const RE_LLEVANDO = /\b(?:llevando|lleve|llevan)\s+(\d{1,6})\b/i;
 const RE_A_PARTIR = /\b(?:a partir de|desde|minimo|min\.?)\s+(\d{1,6})\s+unidades?\b/i;
-const RE_NXM = /(?<![\w.,])([2-9])\s*[xX]\s*([1-8])(?![\w.,])/;
-const RE_SEGUNDA = /(?<![\w.,])(?:2\s*(?:do|da|nd|º|°|ª)|segund[oa])\s*(?:unidad\s*)?(?:al\s*)?\d{1,3}\s*%/i;
+/**
+ * Se arman con `new RegExp` porque un literal con «lookbehind» (`(?<!…)`) es un error de sintaxis en Safari/iOS < 16.4 y
+ * tumbaría toda la página; así, si el navegador no lo soporta, se usa una variante equivalente que consume el carácter previo.
+ */
+function regex(conLookbehind: string, sinLookbehind: string, flags = ''): RegExp {
+  try {
+    return new RegExp(conLookbehind, flags);
+  } catch {
+    return new RegExp(sinLookbehind, flags);
+  }
+}
+const RE_NXM = regex(String.raw`(?<![\w.,])([2-9])\s*[xX]\s*([1-8])(?![\w.,])`, String.raw`(?:^|[^\w.,])([2-9])\s*[xX]\s*([1-8])(?![\w.,])`);
+const RE_SEGUNDA = regex(
+  String.raw`(?<![\w.,])(?:2\s*(?:do|da|nd|º|°|ª)|segund[oa])\s*(?:unidad\s*)?(?:al\s*)?\d{1,3}\s*%`,
+  String.raw`(?:^|[^\w.,])(?:2\s*(?:do|da|nd|º|°|ª)|segund[oa])\s*(?:unidad\s*)?(?:al\s*)?\d{1,3}\s*%`,
+  'i',
+);
 
 /** Unidades que hay que llevar para que valga el precio de la promo, o null si no hay condición. */
 export function cantidadMinima(leyenda: string | null | undefined): number | null {

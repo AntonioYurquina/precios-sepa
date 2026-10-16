@@ -28,6 +28,15 @@ describe('promos (port de la API)', () => {
     expect(cantidadMinima('20% de descuento con cualquier medio de pago')).toBeNull();
   });
 
+  it('las variantes sin lookbehind (iOS < 16.4) leen igual las condiciones', () => {
+    const nxm = new RegExp(String.raw`(?:^|[^\w.,])([2-9])\s*[xX]\s*([1-8])(?![\w.,])`);
+    expect(nxm.exec('Promo 3X2 en lácteos')?.slice(1, 3)).toEqual(['3', '2']);
+    expect(nxm.test('Pack 4X80M')).toBe(false);
+    const segunda = new RegExp(String.raw`(?:^|[^\w.,])(?:2\s*(?:do|da|nd|º|°|ª)|segund[oa])\s*(?:unidad\s*)?(?:al\s*)?\d{1,3}\s*%`, 'i');
+    expect(segunda.test('2DO AL 50% LECHE')).toBe(true);
+    expect(segunda.test('Descuento 12do 50%')).toBe(false);
+  });
+
   it('una promo por cantidad solo vale si se lleva esa cantidad (caso real: $12.900 vs $6.450)', () => {
     const uno = elegirPrecio(12900, 6450, LLEVANDO_2, null, null, { hoy: HOY, cantidad: 1 });
     expect(uno).toMatchObject({ precio: 12900, esPromo: false });
