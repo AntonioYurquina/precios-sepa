@@ -19,3 +19,7 @@ export * from './compartir';
 export * from './busqueda';
 export * from './ejemplo';
 export * from './resultadoGuardado';
+
+// Motor de la versión de prueba (captura congelada): la API resuelta en el navegador.
+export { crearFetchDemo, fragmentoDe } from './demo/motor';
+export type { FuenteDemo, MetaDemo } from './demo/motor';

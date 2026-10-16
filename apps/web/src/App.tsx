@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { ListaProvider } from './context/ListaContext';
+import { ES_DEMO } from './demo';
 import { Buscar } from './pages/Buscar';
 import { NoEncontrada } from './pages/NoEncontrada';
 
@@ -11,7 +12,7 @@ const cargarProducto = () => import('./pages/Producto').then((m) => ({ default: 
 const cargarMiLista = () => import('./pages/MiLista').then((m) => ({ default: m.MiLista }));
 const Producto = lazy(cargarProducto);
 const MiLista = lazy(cargarMiLista);
-const Admin = lazy(() => import('./pages/Admin'));
+const Admin = lazy(() => (ES_DEMO ? import('./pages/NoDisponibleEnDemo') : import('./pages/Admin')));
 
 /** Con el navegador ocioso, baja las pantallas que casi seguro se van a usar para que abran al instante. */
 function usePrecargarPantallas() {
@@ -30,7 +31,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <ListaProvider>
           <Routes>
             <Route element={<Layout />}>

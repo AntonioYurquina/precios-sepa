@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && VITE_DEMO=1 vite build --base=${DEMO_BASE:-/precios-sepa-demo/}",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

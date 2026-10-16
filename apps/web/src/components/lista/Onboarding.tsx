@@ -1,4 +1,5 @@
 import { LISTA_EJEMPLO_CSV, parseListaCsv } from '../../api';
+import { ES_DEMO, LISTA_EJEMPLO_DEMO_CSV } from '../../demo';
 import { useLista } from '../../context/ListaContext';
 import { Boton, Tarjeta } from '../ui';
 
@@ -11,7 +12,7 @@ const PASOS = [
 /** Pantalla vacía de «Mi lista»: explica el flujo y ofrece una lista de ejemplo. */
 export function Onboarding() {
   const { importar } = useLista();
-  const probarEjemplo = () => importar(parseListaCsv(LISTA_EJEMPLO_CSV).items, 'reemplazar');
+  const probarEjemplo = () => importar(parseListaCsv(ES_DEMO ? LISTA_EJEMPLO_DEMO_CSV : LISTA_EJEMPLO_CSV).items, 'reemplazar');
 
   return (
     <Tarjeta className="space-y-4 p-4">

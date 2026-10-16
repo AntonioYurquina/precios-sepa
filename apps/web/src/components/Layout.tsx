@@ -1,6 +1,8 @@
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useLista } from '../context/ListaContext';
+import { ES_DEMO } from '../demo';
+import { BannerDemo } from './BannerDemo';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Footer } from './Footer';
 import { IconoBuscar, IconoCarrito } from './icons';
@@ -62,6 +64,8 @@ export function Layout() {
       >
         Saltar al contenido
       </a>
+
+      {ES_DEMO && <BannerDemo />}
 
       <header className="sticky top-0 z-40 border-b border-line bg-surface/90 backdrop-blur">
         <div className={cx(CONTENEDOR, 'flex h-14 items-center justify-between gap-4 lg:h-16')}>

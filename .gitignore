@@ -16,3 +16,6 @@ venv/
 
 # Worktrees de agentes
 .claude/
+
+# Captura de datos de la demo (se genera con scripts/exportar-demo.py)
+apps/web/public/demo-data/

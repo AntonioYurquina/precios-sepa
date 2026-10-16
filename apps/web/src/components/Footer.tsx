@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { api, formatFecha } from '../api';
+import { ES_DEMO } from '../demo';
 import { useFetch } from '../hooks/useFetch';
 import { CONTENEDOR, cx } from './ui';
 
@@ -27,9 +28,13 @@ export function Footer() {
         </p>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {fecha && <span>Datos al {fecha}</span>}
-          <Link to="/admin" className="underline underline-offset-2 opacity-80 hover:text-fg hover:opacity-100">
-            Administración
-          </Link>
+          {ES_DEMO ? (
+            <span>PreciosYa es un nombre provisorio, sin vínculo ni aval del Gobierno Nacional ni de las cadenas.</span>
+          ) : (
+            <Link to="/admin" className="underline underline-offset-2 opacity-80 hover:text-fg hover:opacity-100">
+              Administración
+            </Link>
+          )}
         </p>
       </div>
     </footer>

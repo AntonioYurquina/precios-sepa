@@ -152,7 +152,7 @@ export function Buscar() {
               setTexto(e.target.value);
               setForzada(null);
             }}
-            placeholder="Leche, yerba mate, código de barras…"
+            placeholder="Leche, yerba mate, aceite…"
             autoComplete="off"
             autoCapitalize="none"
             enterKeyHint="search"

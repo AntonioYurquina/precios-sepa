@@ -117,6 +117,7 @@ Para empezar de cero con la base: `docker compose down -v && docker compose up -
 apps/etl        ETL en Python (download · inspect · load · run · status) y pipeline de actualización
 apps/api        API REST con FastAPI + SQLAlchemy 2 (docs en /docs), sección /admin y programación diaria
 apps/web        SPA React 18 + Vite + TypeScript + Tailwind (Buscar, Producto, Mi lista, Administración)
+scripts         exportar-demo.py (captura de datos para la versión de prueba)
 packages/shared tipos, cliente de la API y TODA la lógica de negocio del front (reutilizable en Expo)
 db/init         esquema SQL que Postgres ejecuta al crear el volumen
 docs            lista de ejemplo, capturas, informe de negocio (docs/negocio) y revisión de código
@@ -172,7 +173,7 @@ cd apps/api && python3 -m venv .venv && .venv/bin/pip install -e ../etl -e ".[de
 .venv/bin/python -m pytest                         # comparador, promos, CSV, endpoints, admin y programación (268 tests)
 
 # Front
-npm test -w packages/shared                        # lista, CSV, ambiguos, promos, cliente y admin (204 tests)
+npm test -w packages/shared                        # lista, CSV, ambiguos, promos, cliente, admin y motor de la demo (217 tests)
 npm run typecheck -w apps/web && npm run build -w apps/web
 ```
 
@@ -187,6 +188,25 @@ hallazgos más graves (promos por cantidad, precios centinela, cantidades enorme
 Quedan abiertos los de severidad baja y media: la API se conecta como superusuario de la base, la descarga del ETL no
 valida el host de la URL de CKAN, un `multipart` sin `Content-Length` se guarda a disco antes de rechazarse, y las
 dependencias no tienen lockfile en Python.
+
+## Versión de prueba (GitHub Pages)
+
+Hay una **captura congelada** publicada para recibir opiniones: https://antonioyurquina.github.io/precios-sepa-demo/
+(repo público aparte, `precios-sepa-demo`, que solo contiene el sitio compilado; este repo sigue privado). No tiene
+servidor: la búsqueda y la comparación corren en el navegador con las mismas reglas de la API, y se verificó que dan los
+mismos totales, recomendaciones y combinaciones que la API real. La búsqueda por texto es una aproximación.
+
+Para regenerarla con datos nuevos (con la base y la API locales levantadas):
+
+```bash
+apps/api/.venv/bin/python scripts/exportar-demo.py     # captura de la base → apps/web/public/demo-data (ignorado por git)
+npm run build:demo -w apps/web                         # build con VITE_DEMO=1 y base /precios-sepa-demo/
+cp apps/web/dist/index.html apps/web/dist/404.html     # los enlaces directos funcionan con el truco del 404.html
+# copiar apps/web/dist/ al repo precios-sepa-demo (rama main, con .nojekyll) y hacer push
+```
+
+La demo no incluye la administración, el informe de negocio ni el código del proyecto; para dejar una opinión usa un
+formulario de GitHub (sin mostrar correos ni teléfonos).
 
 ## Informe de negocio
 
